@@ -15,39 +15,20 @@
   },
   "model": {
     "label": "模型",
-    "dftVal": "gpt-4o",
-    "help": "模型的 ID，支持 gpt-4o、gpt-4o-mini、o3、o4-mini 等，推荐使用：gpt-4o",
+    "dftVal": "gpt-6-luna",
+    "help": "GPT-6 系列模型 ID，推荐使用：gpt-6-luna",
     "enum": [
       {
-        "val": "gpt-4o",
-        "label": "GPT-4o（最新旗舰，多模态）"
+        "val": "gpt-6-luna",
+        "label": "GPT-6 Luna（旗舰推理模型）"
       },
       {
-        "val": "gpt-4o-mini",
-        "label": "GPT-4o Mini（轻量高效）"
-      },
-      {
-        "val": "o3",
-        "label": "o3（最强推理模型）"
-      },
-      {
-        "val": "o4-mini",
-        "label": "o4-mini（快速推理）"
-      },
-      {
-        "val": "gpt-4.1",
-        "label": "GPT-4.1（高质量）"
-      },
-      {
-        "val": "gpt-4.1-mini",
-        "label": "GPT-4.1 Mini（轻量）"
-      },
-      {
-        "val": "gpt-4.1-nano",
-        "label": "GPT-4.1 Nano（极速）"
+        "val": "gpt-6-astra",
+        "label": "GPT-6 Astra（推理模型）"
       }
     ]
   },
+  "reasoningEffort": {},
   "maxTokens": {
     "label": "最大Token数",
     "dftVal": 16384,

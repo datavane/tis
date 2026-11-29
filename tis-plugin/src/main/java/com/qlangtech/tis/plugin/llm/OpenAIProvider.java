@@ -25,6 +25,7 @@ import com.qlangtech.tis.aiagent.llm.ITISJsonSchema;
 import com.qlangtech.tis.aiagent.llm.LLMOptionParams;
 import com.qlangtech.tis.aiagent.llm.LLMProvider;
 import com.qlangtech.tis.aiagent.llm.UserPrompt;
+import com.qlangtech.tis.extension.DescriptorUseableShortComment;
 import com.qlangtech.tis.extension.TISExtension;
 import com.qlangtech.tis.lang.TisException;
 import com.qlangtech.tis.manage.common.ConfigFileContext;
@@ -59,8 +60,13 @@ public class OpenAIProvider extends LLMProvider {
     private static final Logger logger = LoggerFactory.getLogger(OpenAIProvider.class);
 
     private static final String URL_PATH = "/v1/chat/completions";
-    public static final String DEFAULT_MODEL = "gpt-4o";
+    public static final String DEFAULT_MODEL = "gpt-6-luna";
     public static final String DEFAULT_BASE_URL = "https://api.openai.com";
+
+    private static final String GPT6_SERIES_PREFIX = "gpt-6";
+    private static final String KEY_PARAM_TEMPERATURE = "temperature";
+    private static final String KEY_PARAM_TOP_P = "top_p";
+    private static final String KEY_PARAM_REASONING_EFFORT = "reasoning_effort";
 
     @FormField(identity = true, type = FormFieldType.INPUTTEXT, ordinal = 0, validate = {Validator.require,
             Validator.identity})
@@ -77,6 +83,32 @@ public class OpenAIProvider extends LLMProvider {
 
     @FormField(type = FormFieldType.ENUM, ordinal = 4, validate = {Validator.require})
     public String model;
+
+    /**
+     * 推理力度：GPT-6 系列为推理模型，reasoning effort 非 none 时
+     * OpenAI 不允许请求携带 temperature / top_p（HTTP 400），
+     * none 档是采样参数在 GPT-6 下唯一合法形态
+     */
+    @FormField(type = FormFieldType.ENUM, ordinal = 5, validate = {Validator.require})
+    public ReasoningEffort reasoningEffort = ReasoningEffort.dft;
+
+    /**
+     * 取值与 OpenAI API 保持一致，dft 表示不发送 reasoning_effort 走服务端默认档
+     */
+    public enum ReasoningEffort implements DescriptorUseableShortComment {
+        dft("默认"), none("关闭"), low("低"), medium("中"), high("高");
+
+        public final String label;
+
+        ReasoningEffort(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String shortComment() {
+            return this.label;
+        }
+    }
 
     @Override
     protected Logger getLogger() {
@@ -158,10 +190,34 @@ public class OpenAIProvider extends LLMProvider {
     @Override
     protected void addCustomizeParams(ITISJsonSchema jsonOutput, List<String> systemPrompt, LLMOptionParams params,
                                       List<HttpUtils.PostParam> postParams) {
+        // 【注意】本方法在基类 chat() 中于采样参数写入之后被调用，此处对 postParams 的修改会作用于最终请求体
         if (jsonOutput.isContainSchema()) {
             JSONObject responseFormat = new JSONObject();
             responseFormat.put("type", "json_object");
             postParams.add(new HttpUtils.PostParam("response_format", responseFormat));
+        }
+
+        if (getModel().startsWith(GPT6_SERIES_PREFIX)) {
+            applyReasoningEffortParams(postParams);
+        }
+    }
+
+    /**
+     * GPT-6 系列为推理模型：reasoning effort 非 none 时 OpenAI 拒绝 temperature / top_p（HTTP 400），
+     * none 档显式关闭推理，是采样参数在 GPT-6 下唯一合法形态。
+     * 旧模型（gpt-4.1 等存量实例）不走此分支，采样参数照发行为不变。
+     */
+    private void applyReasoningEffortParams(List<HttpUtils.PostParam> postParams) {
+        ReasoningEffort effort = (this.reasoningEffort != null) ? this.reasoningEffort : ReasoningEffort.dft;
+        if (ReasoningEffort.none == effort) {
+            postParams.add(new HttpUtils.PostParam(KEY_PARAM_REASONING_EFFORT, effort.name()));
+            return;
+        }
+        // dft 档不发送 reasoning_effort 走服务端默认档，同时剔除采样参数
+        postParams.removeIf((param) -> KEY_PARAM_TEMPERATURE.equals(param.getKey())
+                || KEY_PARAM_TOP_P.equals(param.getKey()));
+        if (ReasoningEffort.dft != effort) {
+            postParams.add(new HttpUtils.PostParam(KEY_PARAM_REASONING_EFFORT, effort.name()));
         }
     }
 
