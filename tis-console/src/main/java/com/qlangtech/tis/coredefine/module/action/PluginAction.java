@@ -198,7 +198,18 @@ public class PluginAction extends BasicModule {
       throw new IllegalStateException("plugin:" + descField.pluginImpl + ",field:" + descField.field + " is not " +
         "support async help content fecthing");
     }
+    // 优先返回 json 注入的字面量 enum 候选（动态生成表单的字段是普通 String 类型、候选原样
+    // 存在 extraProps 中，resolveEnumProp 只处理「groovy 脚本 / boolean / Java 枚举类」三分支，
+    // 空对象传进去恒返回 {}）；无字面量再走 resolveEnumProp 覆盖静态插件的动态脚本场景
     JSONObject props = new JSONObject();
+    if (fieldProp.getExtraProps() != null) {
+      Object literalEnum = fieldProp.getExtraProps().get(Descriptor.KEY_ENUM_PROP);
+      if (literalEnum != null) {
+        props.put(Descriptor.KEY_ENUM_PROP, literalEnum);
+        this.setBizResult(context, props);
+        return;
+      }
+    }
     PropertyType.resolveEnumProp(fieldProp.f, descField.getTargetDesc(), props, (v) -> v);
 
     this.setBizResult(context, props);

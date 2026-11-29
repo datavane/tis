@@ -61,6 +61,7 @@ public abstract class Ontology implements Describable<Ontology>, IdentityName, I
     public static final String KEY_CREATE_TIME = "createTime";
     public static final String KEY_DESCRIPTION = "description";
     public static final String KEY_TYPE = "type";
+    public static final String KEY_ONTOLOGY_WORKSHOP_VARIABLE = "workshop_variable";
 
     /**
      * 创建或者修改时间
@@ -175,6 +176,12 @@ public abstract class Ontology implements Describable<Ontology>, IdentityName, I
      * @return Action 详情
      */
     public static OntologyAction loadActionDetail(String ontologyName, String actionName) {
+        if (StringUtils.isEmpty(ontologyName)) {
+            throw new IllegalArgumentException("param ontologyName can not be empty");
+        }
+        if (StringUtils.isEmpty(actionName)) {
+            throw new IllegalArgumentException("param actionName can not be empty");
+        }
         return OntologyEnum.Action.load(OntologyPluginMeta.create(OntologyEnum.Action, ontologyName).setPluginIdVal(actionName));
     }
 

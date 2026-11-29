@@ -1,0 +1,18 @@
+{"v":1,"ts":1795810027716,"event":"runStarted","runId":"20261128-040702","totalCases":3}
+{"v":1,"ts":1795810027727,"event":"caseStarted","caseId":"mysql2mysql-full-basic-01","title":"单表小字段全量同步基线"}
+{"v":1,"ts":1795810028085,"event":"stepStarted","caseId":"mysql2mysql-full-basic-01","step":"step1"}
+{"v":1,"ts":1795810033778,"event":"stepPassed","caseId":"mysql2mysql-full-basic-01","step":"step1"}
+{"v":1,"ts":1795810033778,"event":"stepStarted","caseId":"mysql2mysql-full-basic-01","step":"step2"}
+{"v":1,"ts":1795810035381,"event":"stepPassed","caseId":"mysql2mysql-full-basic-01","step":"step2"}
+{"v":1,"ts":1795810035381,"event":"stepStarted","caseId":"mysql2mysql-full-basic-01","step":"step3"}
+{"v":1,"ts":1795810037868,"event":"stepPassed","caseId":"mysql2mysql-full-basic-01","step":"step3"}
+{"v":1,"ts":1795810037869,"event":"stepStarted","caseId":"mysql2mysql-full-basic-01","step":"step4"}
+{"v":1,"ts":1795810043603,"event":"stepPassed","caseId":"mysql2mysql-full-basic-01","step":"step4"}
+{"v":1,"ts":1795810043603,"event":"stepStarted","caseId":"mysql2mysql-full-basic-01","step":"step5"}
+{"v":1,"ts":1795810046497,"event":"stepPassed","caseId":"mysql2mysql-full-basic-01","step":"step5"}
+{"v":1,"ts":1795810046497,"event":"stepStarted","caseId":"mysql2mysql-full-basic-01","step":"step7"}
+{"v":1,"ts":1795810047336,"event":"stepPassed","caseId":"mysql2mysql-full-basic-01","step":"step7"}
+{"v":1,"ts":1795810047336,"event":"stepStarted","caseId":"mysql2mysql-full-basic-01","step":"build"}
+{"v":1,"ts":1795810108512,"event":"stepFailed","caseId":"mysql2mysql-full-basic-01","step":"build","phase":"exec","phenomenon":"no new build history row appeared within 60s after trigger","screenshot":"mysql2mysql-full-basic-01-build-1.png"}
+{"v":1,"ts":1795810108512,"event":"caseFinished","caseId":"mysql2mysql-full-basic-01","success":false}
+{"v":1,"ts":1795810108517,"event":"runFinished","runId":"20261128-040702","passed":0,"failed":1}

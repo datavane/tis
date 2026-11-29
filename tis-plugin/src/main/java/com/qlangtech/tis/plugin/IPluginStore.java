@@ -180,6 +180,7 @@ public interface IPluginStore<T extends Describable> extends IRepositoryResource
 
     /**
      * @see FormFieldType#MULTI_DESCRIBLE_PLUGIN
+     * @see MultiDescribleElementLiteria
      */
     interface MultiDescribleElement extends ManipuldateProcessor, IdentityName {
 

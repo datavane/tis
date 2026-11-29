@@ -915,6 +915,7 @@ public class PluginAndCfgsSnapshot {
                                     && (e != PARAMS_CONFIG_USER_ISOLATION) //
                                     && (e != Ontology.ONTOLOGY) //
                                     && (e != OntologyDomain.ONTOLOGY_DOMAIN) //
+                                    && (!Ontology.KEY_ONTOLOGY_WORKSHOP_VARIABLE.equalsIgnoreCase(e.getIdentity())) //
                             )
                             .flatMap((e) -> e.getPluginStore(null, upm).getAll().stream())
                             .collect(Collectors.toList());

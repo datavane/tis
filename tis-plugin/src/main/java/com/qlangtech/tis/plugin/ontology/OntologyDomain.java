@@ -90,9 +90,16 @@ public abstract class OntologyDomain implements Describable<OntologyDomain>, Ide
     };
 
     public static Pair<OntologyDomain, IPluginStore<OntologyDomain>> load(String domain) {
+        return load(domain, true);
+    }
+
+    public static Pair<OntologyDomain, IPluginStore<OntologyDomain>> load(String domain, boolean validateNull) {
         IPluginStore<OntologyDomain> domainStore = getOntologyDomainPluginStore(domain);
-        return Pair.of(Objects.requireNonNull(domainStore.getPlugin(), "domain:" + domain + " relevant instance can "
-                + "not be null"), domainStore);
+        if (validateNull) {
+            Objects.requireNonNull(domainStore.getPlugin(), "domain:" + domain + " relevant instance can "
+                    + "not be null");
+        }
+        return Pair.of(domainStore.getPlugin(), domainStore);
     }
 
     private static IPluginStore<OntologyDomain> getOntologyDomainPluginStore(String domain) {
@@ -169,7 +176,6 @@ public abstract class OntologyDomain implements Describable<OntologyDomain>, Ide
     public static File getObjectTypeDir(String ontologyName) {
         return new File(getOntologyDomainDir(ontologyName), KEY_OBJECT_TYPE);
     }
-
 
 
     public static File getLinkTypeDir(String ontologyName) {

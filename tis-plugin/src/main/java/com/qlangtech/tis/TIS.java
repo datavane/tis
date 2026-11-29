@@ -26,6 +26,7 @@ import com.qlangtech.tis.datax.impl.DataxWriter;
 import com.qlangtech.tis.extension.Describable;
 import com.qlangtech.tis.extension.Descriptor;
 import com.qlangtech.tis.extension.DescriptorExtensionList;
+import com.qlangtech.tis.extension.IDynamicDescriptorResolver;
 import com.qlangtech.tis.extension.ExtensionComponentSet;
 import com.qlangtech.tis.extension.ExtensionFinder;
 import com.qlangtech.tis.extension.ExtensionList;
@@ -671,7 +672,18 @@ public class TIS {
                 }
             }
         }
-        return candidate;
+        if (candidate != null) {
+            return candidate;
+        }
+        // 扩展索引查不到：询问动态 Descriptor 解析器（如 Groovy 编译的运行时表单类，
+        // 不在 Sezpoz 索引里，见 IDynamicDescriptorResolver），任一接管即返回
+        for (IDynamicDescriptorResolver resolver : getExtensionList(IDynamicDescriptorResolver.class)) {
+            Descriptor resolved = resolver.resolve(id);
+            if (resolved != null) {
+                return resolved;
+            }
+        }
+        return null;
     }
 
 //    /**
