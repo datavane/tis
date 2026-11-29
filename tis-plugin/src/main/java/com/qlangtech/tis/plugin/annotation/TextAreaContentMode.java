@@ -17,7 +17,10 @@
  */
 package com.qlangtech.tis.plugin.annotation;
 
+import com.alibaba.fastjson.JSONObject;
 import com.qlangtech.tis.extension.DescriptorUseableShortComment;
+
+import java.util.Objects;
 
 /**
  * 多行文本域（TEXTAREA）的内容形态。
@@ -39,6 +42,11 @@ public enum TextAreaContentMode implements DescriptorUseableShortComment {
     , Xml("application/xml", "XML 格式，适用于标记语言数据")//
     , Yaml("text/yaml", "YAML 格式，适用于配置类数据")//
     , markdown("text/markdown", "Markdown 格式，适用于富文本描述");
+
+    public void setStyle(JSONObject fieldJson) {
+        fieldJson.put("mode", this.codeMirrorToken);
+        fieldJson.put("style", "codemirror");
+    }
 
     public final String codeMirrorToken;
     private final String shortComment;

@@ -75,11 +75,41 @@ public interface IPluginEnum<T extends Describable<T>> extends IdentityName {
                 + "is not support for findPlugin with param id:" + identity.identityValue());
     }
 
+    /**
+     * 保存期钩子：仅由 {@code PluginItems.getStore()} 在保存插件实例时调用，
+     * 用于决定"落盘到哪个 store"。
+     *
+     * <p>与 {@link #getPluginStore(IPluginContext, UploadPluginMeta)} 的区别：
+     * <ul>
+     *     <li>本方法独有输入 {@code dlist} —— 本次提交的待保存实例列表。只有保存请求
+     *     才带实例，实例里的 {@link IdentityName#identityValue()} 即落盘寻址所需的
+     *     pluginId，读请求里没有它，因此需要本钩子先把 id 补进 pluginMeta
+     *     （如 {@code OntologyPluginMeta.setPluginIdVal()}）再委托
+     *     {@link #getPluginStore(IPluginContext, UploadPluginMeta)} 解析 store。</li>
+     *     <li>返回 {@code Optional.empty()} 表示不接管，由调用方走默认分支
+     *     （如 APP_SOURCE / DATASOURCE 的特判逻辑）。</li>
+     * </ul>
+     *
+     * @return 保存目标 store；empty 则回落到调用方的默认寻址逻辑
+     */
     public default Optional<IPluginStore<T>> pluginStore( //
             IPluginContext pluginContext, UploadPluginMeta pluginMeta, List<Descriptor.ParseDescribable<?>> dlist) {
         return Optional.empty();
     }
 
+    /**
+     * 通用 store 解析器：读侧（加载、列表、findPlugin）与写侧兜底都经由本方法定位 store。
+     *
+     * <p>与 {@link #pluginStore(IPluginContext, UploadPluginMeta, List)} 的区别：
+     * <ul>
+     *     <li>本方法只接触 {@code pluginMeta}，不接触实例列表 —— 读路径没有实例可看；
+     *     "从提交实例中提取 identity 并补进 meta" 这类保存期工作不属于这里。</li>
+     *     <li>本方法是抽象方法必须实现；{@code pluginStore} 是可选钩子，缺省 empty。
+     *     保存钩子最终也应委托本方法收口 store 的实际定位。</li>
+     * </ul>
+     *
+     * @return 按 pluginMeta（及可选 extraParam，如 workshop 模块名）定位到的 store，不可为 null
+     */
     public IPluginStore getPluginStore(IPluginContext pluginContext, UploadPluginMeta pluginMeta);
 
     public <T extends Describable<T>> List<Descriptor<T>> descriptors(UploadPluginMeta.TargetDesc targetDesc,

@@ -157,6 +157,9 @@ public enum FormFieldType implements DescriptorUseableShortComment, IEndTypeGett
 
         }
     }, TISJsonSchema.FieldType.String) //
+    /**
+     * @see TextAreaContentMode
+     */
     , TEXTAREA(2, TISJsonSchema.FieldType.String) //
     /**
      * 日期选择，线格式 {@code yyyy-MM-dd}（ontology {@code DateWidget} 生成的
