@@ -149,6 +149,35 @@ public class TestOpenAIProvider {
     }
 
     /**
+     * GPT-6 系列：发送 max_completion_tokens，不发送 max_tokens（后者会被 OpenAI 以 HTTP 400 拒绝）
+     */
+    @Test
+    public void testGPT6SendsMaxCompletionTokens() {
+        for (String model : new String[]{"gpt-6-luna", "gpt-6-astra"}) {
+            OpenAIProvider provider = createProvider(model);
+            List<HttpUtils.PostParam> postParams = new ArrayList<>();
+            provider.addMaxTokenParam(postParams);
+            assertFalse(model + " 不应携带 max_tokens", containsKey(postParams, "max_tokens"));
+            Optional<HttpUtils.PostParam> sent = postParams.stream()
+                    .filter((p) -> "max_completion_tokens".equals(p.getKey())).findFirst();
+            assertTrue(model + " 应携带 max_completion_tokens", sent.isPresent());
+            assertEquals(Integer.valueOf(16384), sent.get().getRawVal());
+        }
+    }
+
+    /**
+     * 旧模型（存量 gpt-4.1 等落盘实例）：仍发送 max_tokens，行为不变
+     */
+    @Test
+    public void testLegacyModelKeepsMaxTokens() {
+        OpenAIProvider provider = createProvider("gpt-4.1");
+        List<HttpUtils.PostParam> postParams = new ArrayList<>();
+        provider.addMaxTokenParam(postParams);
+        assertTrue(containsKey(postParams, "max_tokens"));
+        assertFalse(containsKey(postParams, "max_completion_tokens"));
+    }
+
+    /**
      * 默认模型常量已切换为 gpt-6-luna（issue #516）
      */
     @Test

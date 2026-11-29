@@ -44,6 +44,7 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -67,6 +68,7 @@ public class OpenAIProvider extends LLMProvider {
     private static final String KEY_PARAM_TEMPERATURE = "temperature";
     private static final String KEY_PARAM_TOP_P = "top_p";
     private static final String KEY_PARAM_REASONING_EFFORT = "reasoning_effort";
+    private static final String KEY_PARAM_MAX_COMPLETION_TOKENS = "max_completion_tokens";
 
     @FormField(identity = true, type = FormFieldType.INPUTTEXT, ordinal = 0, validate = {Validator.require,
             Validator.identity})
@@ -185,6 +187,21 @@ public class OpenAIProvider extends LLMProvider {
     protected List<ConfigFileContext.Header> appendHeaders() {
         return List.of(new ConfigFileContext.Header("Authorization",
                 "Bearer " + getApiKey()));
+    }
+
+    /**
+     * GPT-6 系列为推理模型：Chat Completions 接口不接受 max_tokens（HTTP 400 unsupported_parameter），
+     * 需改用 max_completion_tokens（该上限包含推理 token）。
+     * 旧模型（gpt-4.1 等存量实例）仍发送 max_tokens，行为不变。
+     */
+    @Override
+    protected void addMaxTokenParam(List<HttpUtils.PostParam> postParams) {
+        if (!getModel().startsWith(GPT6_SERIES_PREFIX)) {
+            super.addMaxTokenParam(postParams);
+            return;
+        }
+        postParams.add(new HttpUtils.PostParam(KEY_PARAM_MAX_COMPLETION_TOKENS,
+                Objects.requireNonNull(getMaxTokens(), "maxTokens can not be null")));
     }
 
     @Override
