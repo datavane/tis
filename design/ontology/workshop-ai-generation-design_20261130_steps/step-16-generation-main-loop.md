@@ -2,9 +2,11 @@
 
 **Phase 3** | 工程: **plugins** | 前置: step-12 / 13 / 14 / 15
 
+> v3.1 修订：生成顺序从两段扩展为三段——Variable → Action → Widget（Action 生成见 step-16.5）。widget 按钮绑定 actionId 需要 Action 名先就位，与"先 Variable 后 Widget"是同一条排序约束。
+
 ## 目标
 
-WorkshopAIGenerator 的完整生成阶段：先 Variable 后 Widget 逐实例生成，每个实例独立 chatJson 轮，校验失败回喂修复。
+WorkshopAIGenerator 的完整生成阶段：**先 Variable、再 Action（v3.1）、后 Widget** 逐实例生成，每个实例独立 chatJson 轮，校验失败回喂修复。
 
 ## 改动点
 
@@ -37,8 +39,16 @@ public GenerationBatch generateInstances(ComponentSelection selection,
         cb.onProgress(...);
     }
 
-    // ══ Widget 轮（identity 池已含全部变量）══
-    for (String wImpl : selection.widgetImpls()) { ...同构... }
+    // ══ Action 轮（v3.1，详见 step-16.5）══
+    //   widget 按钮的 actionId 引用 Action 名，必须先于 Widget 生成
+    List<GeneratedAction> actions = actionInstanceBuilder.buildAll(selection.actionSpecs(), ...);
+
+    // ══ Widget 轮（identity 池已含全部变量；prompt 额外携带 action 名池，v3.1）══
+    for (String wImpl : selection.widgetImpls()) { ...同构...
+        // buildWidgetPrompt 额外注入 availableActions 池：
+        //   ButtonGroupWidget/OntologyActionClickAction.actionId、
+        //   ObjectListWidget.cardActions.actionId 从池中选
+    }
 
     // ══ 整批校验 ══
     // identity: validateIdentities(批内 + existingIds)

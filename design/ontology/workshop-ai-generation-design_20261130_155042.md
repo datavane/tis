@@ -1,6 +1,6 @@
 # Workshop AI 自动生成功能详细设计
 
-**文档版本**: v3.0
+**文档版本**: v3.1
 **创建日期**: 2026-11-30
 **更新日期**: 2026-11-30
 **作者**: Claude Code
@@ -15,11 +15,16 @@
 | v1.0 | 2026-11-30 | 初稿：单轮生成 + 手写 Prompt/Few-shot |
 | v2.0 | 2026-11-30 | 引入 GraphRAG、Schema 分级加载、多轮对话（草案，未经代码核实） |
 | v3.0 | 2026-11-30 | 对照真实代码全面核实重写：LLMProvider tools 扩展设计、端点改走 `Descriptor.httpProcess()`、修正全部虚构 API/类型名、实例创建走 AttrValMap 管线、持久化对齐真实 store 语义 |
+| v3.1 | 2026-11-30 | **重新纳入 Action 生成**（推翻 v3.0 裁剪决策，§4.11）：混合生成模式——参数池程序化推导（ActionParameterMapper）+ 步骤实例浅层 LLM 生成；生成顺序三段化（Variable → Action → Widget，actionId 名池传递）；实施计划插入 Phase 3.5（step-16.5） |
 
 **v3.0 关键决策**（经用户确认）：
 1. **趁此机会扩展 LLMProvider 增加 tools（function calling）支持**，作为通用能力沉淀，tool calling 是主路径
 2. **不在 tis-console 新建 MVC controller**（违反开闭原则），所有 REST 请求走 `Descriptor.httpProcess()`，由 `PluginAction.doDescriptionProcess()` 统一路由
-3. v1 范围**裁掉 Action 生成**（复杂度高，单独立项），只生成 Variable / Widget / Page
+3. ~~v1 范围**裁掉 Action 生成**~~（v3.1 推翻：CRUD 是 Workshop 核心价值；经探索确认 `ActionParameterMapper` 推导链 + `writeToDisk` 纯程序入口使复杂度可控，重新纳入，见 §4.11）
+
+**v3.1 关键决策**（经用户确认）：
+1. Action 生成深度 = **混合**：参数池程序化推导（硬骨架零幻觉）+ 映射行浅层 LLM 生成（可表达 createdAt=CURRENT_TIME 语义）
+2. 实施编排 = 插入为 **step-16.5**（生成主循环与落盘之间），保持 22 步框架
 
 ---
 
@@ -654,13 +659,90 @@ public class WorkshopAIGenerateDesc extends Descriptor<Describable> {
 
 ---
 
-## 5. v1 范围裁剪
+### 4.11 Action 生成（v3.1 新增，混合生成模式）
+
+**需求动因**：需求描述如"生成订单列表 + 可视化分析报表 + **CRUD 执行逻辑**"时，无 Action 生成则 CRUD 诉求无法满足——AI 生成退化为只读看板。v3.1 重新纳入。
+
+**Action 体系关键事实**（经代码核实）：
+
+| 事实 | 锚点 |
+|---|---|
+| `DefaultOntologyAction` 是两步向导宿主（MultiStepsSupportHost） | Step1 `ActionMetadata{name, displayName, description}` + Step2 `ActionRuleSetter{List<ActionType>}`；`DefaultDesc.getStepDescriptionList()` 只声明这两步 |
+| 三个落盘文件 | ① `<domain>/action-type/<actionName>.xml`（宿主，Metadata+RuleSetter）② `params/<actionName>.xml`（ActionParameters 宿主级 store）③ `form/<actionName>.groovy|.json`（`ActionFormDescriptorBuilder.writeToDisk`，public static **纯程序入口**，不依赖 http 上下文） |
+| 规则三层嵌套 | `ActionType`（行）→ `ObjectActionType{objectTypeReference, objectRule: OntologyActionRule 多态}` → `CreateObjectRule/ModifyObjectRule/DeleteObjectRule{propertyMappings: List<PropertyMappingConfig>}`，映射行 `PropertyMappingConfig{target, source: ValueSourceConfig 三态多态}` |
+| **程序化推导链已存在** | `ObjectActionType.getEnumableCandidateSet()`（:812-863）遍历 OT 属性调 `ActionParameterMapper.create(col, valueTypes)` 自动推导参数池（控件/required=!nullable/order）；`PropertyMappingConfig.defaultSource()` 推导映射行默认来源 |
+| 映射校验兜底 | `ObjectActionType.validatePropertyCoverage`（typo ref 硬拦、CREATE 未覆盖只 WARN） |
+| Widget 绑定引用 **Action 名字符串** | `ButtonGroupWidget.buttons[].onClick=OntologyActionClickAction{actionId(SELECTABLE, require)}`；`ObjectListWidget.cardActions=WidgetActionConfig{actionId}` → 生成顺序约束：Action 先于带按钮的 widget |
+| 执行前置 | 目标 OT 必须已绑定 DataSource（`executeActionRule` 开头硬检查 `hasBound()`）——生成期前置校验 |
+
+#### 4.11.1 生成深度：混合模式
+
+| 层 | 由谁生成 | 理由 |
+|---|---|---|
+| **选型**：对哪个 OT、生成哪些 Action（名称 + 规则类型组合） | **LLM**（选型轮） | 语义决策：需求中"录入/新增"→CREATE、"编辑/修改"→MODIFY、"删除"→DELETE |
+| **步骤实例**（Metadata + RuleSetter 浅层）：名称/displayName/描述/OT 引用/映射行 | **LLM**（生成轮，浅层 chatJson） | 映射行有语义（如 `createdAt=CURRENT_TIME`、字面量默认值），LLM 可表达 |
+| **参数池**（ActionParameters.parameters） | **程序化推导**（`ActionParameterMapper.create` 遍历 OT 属性） | 骨架零幻觉风险；控件/required/order 均可从 OT 元数据确定性推导，LLM 无增益 |
+| submitButton / successMessage / displayConfig | 固定默认（NoneCustomizeContent ×2 + DisplayConfigOff） | v1 不定制 |
+| **ridParameterName** | 默认值 `"rid"`，**不让模型填** | 执行期 `resolveIdentityParameterName` 有主键优先兜底，模型填反而引入错误面 |
+
+#### 4.11.2 选型轮扩展
+
+`ComponentSelection` 增加 `List<ActionSpec> actionSpecs`，每项 `{actionName, displayName, objectTypeReference, ruleType}`。
+
+System Prompt 增加 Action 概念段：
+- CREATE/MODIFY/DELETE 三种规则的语义与最小配置
+- **v1 边界：只生成单 OT 单规则的简单 Action**（多 OT 命名空间 Action 明确不生成）
+- CRUD 意图映射（"录入/新增"→CREATE 等）
+- Action 名 snake_case、同模块内不与存量 Action 重名
+
+Tool 可选增加 `get_action_schema`（供模型取规则嵌套 schema）；参数池 schema 不发（程序化生成）。
+
+#### 4.11.3 生成轮顺序修订（三段）
+
+```
+Variable（全部）→ Action（全部）→ Widget（全部，带按钮 widget 的 prompt 携带 action 名池）
+```
+
+每个 ActionSpec 独立一轮，流程：
+
+1. **前置校验**：OT 存在于白名单 + **OT 已绑定 DataSource**（`hasBound()`，否则明确报错拒绝生成——不产出执行期必失败的半残 Action）
+2. **步骤实例 LLM 生成**（浅层）：chatJson(schema) 产出 ActionMetadata + ActionRuleSetter{ObjectActionType{objectTypeReference, objectRule{propertyMappings}}}；schema 经 ComponentSchemaRegistry 扩展（`DescribableImpl(ActionType.class)` + 嵌套 rule / mapping schema）
+3. **参数池程序化推导**：复用 `ActionParameterMapper.create` 逻辑生成 ActionParameters（默认按钮/提示/显示配置）
+4. **校验 + 修复环**：action 名查重（含存量 `Ontology.loadAllActions`）、OT 引用白名单、映射行 target ⊆ OT 属性集、parameterId 合法性（保留字，复用 `requireFieldName` 逻辑）；失败回喂 LLM 修复（与 Widget 同款 MAX_FIX_ROUNDS）
+5. **落盘**（顺序硬约束：先表单后参数池，宿主最先）：
+   ```
+   宿主 XML（OntologyEnum.Action store setPlugins）
+     → ActionFormDescriptorBuilder.writeToDisk(meta, params)
+     → params store setPlugins
+   ```
+   中途失败按两阶段提交模式补偿（记录已写文件，尽力删除）
+6. **Widget 按钮绑定**：带 CRUD 意图的 widget 生成时 prompt 附 action 名池；`OntologyActionClickAction.actionId` 从池中选，`selectedObjectsVar` 绑定已生成的对象集变量
+
+#### 4.11.4 GenerationResult 扩展
+
+增加 `createdActions` 清单；SSE DONE 事件与前端预览含 Action 数量与明细。
+
+#### 4.11.5 风险与边界
+
+| 风险 | 应对 |
+|---|---|
+| groovy 表单生成失败（parameterId 保留字等） | 前置校验 requireFieldName；writeToDisk 失败即整体补偿回滚该 Action 的三个文件 |
+| OT 未绑定 DataSource | 前置校验硬拦，错误信息引导先绑定数据源 |
+| 模型生成多 OT 复杂 Action | prompt 明确边界；解析层拒绝多 OT 结构（只接受单条规则单 OT） |
+| UPDATE 预填语义（全字段 SET，未预填写空值） | v1 接受该语义（与手动配置的 ModifyObjectRule 行为一致），prompt 不做特殊处理 |
+
+---
+
+## 5. 范围界定
+
+**Action 生成已纳入 v3.1**（见 §4.11，原 v3.0 裁剪决策经探索复核后推翻：CRUD 是 Workshop 核心价值，"生成订单列表 + 可视化报表 + CRUD 执行逻辑"类需求缺 Action 即无法满足；且 `ActionParameterMapper` 程序化推导链与 `ActionFormDescriptorBuilder.writeToDisk` 纯程序落盘入口让复杂度可控）。
 
 **明确不做**（后续单独立项）：
 
 | 裁剪项 | 原因 |
 |---|---|
-| **Action 生成** | Action 不是"一个 JSON"：涉及 ActionParameters 宿主级 store（`params/<actionName>.xml`）、groovy ActionForm 生成链、ModifyObjectRule 参数映射、RID 级联 —— 复杂度相当于再做一个项目。v1 只生成展示/筛选/图表，"录入"需求先经 ObjectType 本体落地，Action 留给用户二次开发 |
+| 多 OT 命名空间 Action | Action 生成 v1 只做**单 OT 单规则**的简单 Action；多对象类型 Action（参数名 `<OT>_<attr>` 前缀隔离）结构复杂，留后续 |
+| ActionSubmissionCriteria（提交条件） | 四步向导时代的 Step4 已移出主流程，v1 不生成 |
 | Overlay 生成 | 依赖 Action / 变量路由，v1 只生成主页面 |
 | 新建 ObjectType | v1 **只复用** GraphRAG 命中的已有 ObjectType；需求里的实体检索不到时，提示用户先在本体模块定义（生成入口前置校验），不在 AI 流程里隐式创建本体 |
 | Widget DisplayConfig | 走默认（Compact/Full 默认值），不生成 |
@@ -707,6 +789,16 @@ public class WorkshopAIGenerateDesc extends Descriptor<Describable> {
 - [ ] 修复环（错误回喂，MAX_FIX_ROUNDS）
 - [ ] 单测：真实 provider 冒烟一个"订单列表"场景（1 变量 + 1 widget）
 
+### Phase 3.5：Action 生成（plugins，3 天，v3.1 新增，详见 step-16.5）
+
+- [ ] ComponentSchemaRegistry 增加 ActionType / rule / mapping 嵌套 schema 路径
+- [ ] ActionSpec 选型解析 + 前置校验（OT 存在 + DataSource 已绑定）
+- [ ] ActionInstanceBuilder：步骤实例 LLM 浅层生成 + 参数池程序化推导（ActionParameterMapper）
+- [ ] Action 校验（名查重 / OT 白名单 / 映射行 target ⊆ OT 属性 / parameterId 保留字）+ 修复环
+- [ ] 三文件落盘链（宿主 XML → writeToDisk → params store）+ 补偿
+- [ ] Widget 按钮绑定接线（actionId 名池传递）
+- [ ] 单测：CRUD 三规则各一个、groovy form 产出、params round-trip、按钮绑定生效
+
 ### Phase 4：落盘 + 端点（plugins，2 天）
 
 - [ ] 两阶段落盘（variableStore / widgetStore / module-save 快照 + invalidateWorkshopData）
@@ -716,11 +808,11 @@ public class WorkshopAIGenerateDesc extends Descriptor<Describable> {
 
 ### Phase 5：测试与优化（2 天）
 
-- [ ] 10 个典型场景端到端（列表 / 列表+筛选 / 趋势图 / 组合）
+- [ ] 10 个典型场景端到端（列表 / 列表+筛选 / 趋势图 / 组合 / **CRUD**）
 - [ ] Prompt 调优（失败案例回溯）
-- [ ] 风险预案演练（provider 不可用、GraphRAG 空结果、模块非空重名）
+- [ ] 风险预案演练（provider 不可用、GraphRAG 空结果、模块非空重名、**OT 未绑定数据源**）
 
-**总计**：约 16 天
+**总计**：约 19 天
 
 ---
 

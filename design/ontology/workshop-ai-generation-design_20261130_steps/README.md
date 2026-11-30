@@ -1,6 +1,6 @@
 # Workshop AI 生成功能 — 分步实施索引
 
-**依据**: `../workshop-ai-generation-design_20261130_155042.md` (v3.0)
+**依据**: `../workshop-ai-generation-design_20261130_155042.md` (v3.1，v3.1 新增 step-16.5 Action 生成)
 **拆分原则**: 每步可独立编译、独立验证、可单独提交；后一步依赖前一步的产出
 
 ## 工程归属提醒
@@ -37,7 +37,8 @@ Phase 3: 实例生成 + 校验（plugins）
   step-14 Validator: identity 校验
   step-15 Validator: 引用完整性 + 类型匹配
   step-16 生成主循环（先 Variable 后 Widget + 修复环，依赖 12/13/14/15）
-  step-17 真实 provider 冒烟（依赖 16）
+  step-16.5 Action 生成（v3.1 混合模式，依赖 12/13/14/15/16）
+  step-17 真实 provider 冒烟（依赖 16/16.5）
 
 Phase 4: 落盘 + 端点（plugins）
   step-18 两阶段落盘（stores + 缓存失效，依赖 16）
@@ -64,9 +65,9 @@ Phase 5: 测试与调优
 - [x] step-02 LLMProvider 请求侧扩展
 - [x] step-03 LLMProvider 响应侧扩展（含 Anthropic tool calling 适配，15 家全覆盖）
 - [x] step-04 chatWithTools + 真实循环冒烟（打桩双轮循环通过；真实 provider 冒烟留联调环境，-Dtis.llm.smoke=true 开启）
-- [ ] step-05 ai/ 包骨架
-- [ ] step-06 GraphRAG 集成
-- [ ] step-07 ComponentSchemaRegistry
+- [x] step-05 ai/ 包骨架
+- [x] step-06 GraphRAG 集成
+- [x] step-07 ComponentSchemaRegistry
 - [ ] step-08 Widget profile 收集
 - [ ] step-09 Variable profile 收集
 - [ ] step-10 PromptBuilder
@@ -76,6 +77,7 @@ Phase 5: 测试与调优
 - [ ] step-14 identity 校验
 - [ ] step-15 引用/类型校验
 - [ ] step-16 生成主循环
+- [ ] step-16.5 Action 生成（v3.1 混合模式）
 - [ ] step-17 真实 provider 冒烟
 - [ ] step-18 两阶段落盘
 - [ ] step-19 module-save 快照

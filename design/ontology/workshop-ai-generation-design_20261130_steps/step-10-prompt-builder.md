@@ -48,6 +48,14 @@ public class PromptBuilder {
   ChartXYWidget ← TIME_SERIES_SET
   FilterListWidget ← OBJECT_SET_FILTER
 
+# Action（数据操作，v3.1）
+需求中出现数据操作意图时生成对应 Action（单对象类型单规则）：
+- "录入/新增/创建" → ruleType CREATE
+- "编辑/修改/更新" → ruleType MODIFY
+- "删除" → ruleType DELETE
+每个 Action: {actionName(snake_case), displayName(中文), objectTypeReference(上文 OT), ruleType}
+只允许单 OT 单规则；需求未提数据操作则 actions 为空数组。
+
 # 工具
 需要某组件的完整字段 schema 时调用：
 - get_widget_schema(impl)      // impl 为上文列出的 FQCN
@@ -55,8 +63,10 @@ public class PromptBuilder {
 选型前必须先取得所有候选组件的 schema。
 
 # 本轮任务
-分析需求 → 选出需要的 widget impls 和 variable types → 输出 JSON：
-{ "components": { "widgets": ["FQCN", ...], "variables": ["FQCN", ...] },
+分析需求 → 选出需要的 widget impls、variable types 和 actions → 输出 JSON：
+{ "components": { "widgets": ["FQCN", ...], "variables": ["FQCN", ...],
+                  "actions": [{"actionName": "...", "displayName": "...",
+                               "objectTypeReference": "...", "ruleType": "CREATE"}] },
   "reasoning": "一句话说明" }
 （注意 variables 返回 impl FQCN 而非枚举名，与 schema 工具入参一致）
 ```

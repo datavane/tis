@@ -19,7 +19,7 @@
 | 5 | 多实体（订单 + 客户卡片列表） | 多 OT 复用 |
 | 6 | 销售指标看板（MetricCard） | VISUALIZATION 类目 |
 | 7 | 时间线视图（TimelineWidget） | 非核心类目 widget |
-| 8 | 客户资料录入表单意图 | 触发"需 Action"边界 → 应提示 v1 不支持 |
+| 8 | 客户资料录入表单意图（v3.1） | 应生成 CREATE Action（+ 参数池推导 + form groovy）+ 绑定按钮的 widget |
 | 9 | 模糊需求（"给我个数据看板"） | 弱输入下的合理默认 |
 | 10 | 本体无命中实体 | fail-fast 提示质量 |
 

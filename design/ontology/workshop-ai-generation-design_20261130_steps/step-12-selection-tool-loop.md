@@ -52,6 +52,7 @@ public class WorkshopAIGenerator {
 
 - 最终回答可能带 markdown 包裹 → 用既有 `parseJsonObjectFromLLMResponse`
 - `components.widgets` / `components.variables` 数组逐项对照 profile 白名单
+- `components.actions`（v3.1 新增）：`[{actionName, displayName, objectTypeReference, ruleType}]`——objectTypeReference 必须在本批复用 OT 清单内，ruleType ∈ {CREATE, MODIFY, DELETE}，actionName snake_case
 - 白名单外 impl：策略 = 把非法项错误信息回喂再试一轮（简单实现：直接抛错 + 错误列出合法清单，由上层决定是否重试整体流程）
 
 ### 3. ProgressCallback（简单接口）
