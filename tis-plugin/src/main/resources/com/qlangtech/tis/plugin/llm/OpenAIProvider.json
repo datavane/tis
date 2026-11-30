@@ -15,20 +15,9 @@
   },
   "model": {
     "label": "模型",
-    "dftVal": "gpt-6-luna",
-    "help": "GPT-6 系列模型 ID，推荐使用：gpt-6-luna",
-    "enum": [
-      {
-        "val": "gpt-6-luna",
-        "label": "GPT-6 Luna（旗舰推理模型）"
-      },
-      {
-        "val": "gpt-6-astra",
-        "label": "GPT-6 Astra（推理模型）"
-      }
-    ]
+    "dftVal": "GPT-6 Luna（旗舰推理模型）",
+    "help": "OpenAI 模型，推荐使用：GPT-6 Luna；选定模型后可在子表单中设置推理力度"
   },
-  "reasoningEffort": {},
   "maxTokens": {
     "label": "最大Token数",
     "dftVal": 16384,

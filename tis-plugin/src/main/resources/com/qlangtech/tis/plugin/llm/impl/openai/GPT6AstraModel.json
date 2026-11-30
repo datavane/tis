@@ -1,0 +1,29 @@
+{
+  "reasoningEffort": {
+    "label": "推理力度",
+    "dftVal": "medium",
+    "help": "GPT-6 Astra 为推理模型，仅支持 low/medium/high/xhigh（不支持关闭推理）",
+    "enum": [
+      {
+        "val": "low",
+        "label": "low",
+        "help": "低"
+      },
+      {
+        "val": "medium",
+        "label": "medium",
+        "help": "中"
+      },
+      {
+        "val": "high",
+        "label": "high",
+        "help": "高"
+      },
+      {
+        "val": "xhigh",
+        "label": "xhigh",
+        "help": "超高"
+      }
+    ]
+  }
+}
