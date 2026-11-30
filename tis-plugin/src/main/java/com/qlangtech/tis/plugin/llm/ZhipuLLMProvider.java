@@ -165,6 +165,7 @@ public class ZhipuLLMProvider extends LLMProvider {
                             ",")));
             return false;
         }
+        response.setToolCalls(parseToolCalls(responseJson));
         return true;
     }
 

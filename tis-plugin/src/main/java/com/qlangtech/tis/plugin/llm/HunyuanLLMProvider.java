@@ -102,6 +102,7 @@ public class HunyuanLLMProvider extends LLMProvider {
                 return false;
             }
         }
+        response.setToolCalls(parseToolCalls(responseJson));
         response.setModel(this.getModel());
         return true;
     }

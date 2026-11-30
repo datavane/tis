@@ -68,11 +68,13 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import static com.qlangtech.tis.aiagent.llm.TISJsonSchema.SCHEMA_VALUE_DEFAULT;
 import static com.qlangtech.tis.aiagent.llm.TISJsonSchema.SCHEMA_VALUE_PATTERN;
@@ -278,10 +280,68 @@ public abstract class LLMProvider extends ParamsConfig {
         postParams.add(new HttpUtils.PostParam("messages", messages));
     }
 
+    /**
+     * tool 循环时下发预组装的完整消息历史（覆盖原有 system+user 单条构造）。
+     *
+     * <p>tool calling 的中间消息（assistant 的 tool_calls、tool 结果）由调用方组装，
+     * 历史经 {@link LLMOptionParams#getMessageHistory()} 传入，本方法原样透传。
+     * 历史为空时返回 false，由 {@code chat()} 走原有 {@link #addMessage} 构造。
+     *
+     * @return true 表示已使用历史（跳过 addMessage）
+     */
+    protected boolean addMessageHistory(LLMOptionParams params, List<HttpUtils.PostParam> postParams) {
+        if (params.getMessageHistory() == null || params.getMessageHistory().isEmpty()) {
+            return false;
+        }
+        JSONArray messages = new JSONArray();
+        messages.addAll(params.getMessageHistory());
+        postParams.add(new HttpUtils.PostParam("messages", messages));
+        return true;
+    }
+
+    /**
+     * 基类默认实现：OpenAI 兼容格式下发 tools。
+     *
+     * <pre>
+     * "tools": [ { "type": "function", "function": { "name", "description", "parameters" } } ],
+     * "tool_choice": "auto"
+     * </pre>
+     *
+     * <p>Anthropic / Gemini 协议不同（Anthropic 顶级 tools 数组、Gemini functionDeclarations），
+     * 由各 Provider 覆盖此方法适配。tools 为空时不写任何键——保持既有请求体不变。
+     *
+     * @see LLMTool#toJson()
+     */
+    protected void addToolsParams(LLMOptionParams params, List<HttpUtils.PostParam> postParams) {
+        if (params.getTools().isEmpty()) {
+            return;
+        }
+        JSONArray tools = params.getTools().stream()
+                .map(LLMTool::toJson)
+                .collect(Collectors.toCollection(JSONArray::new));
+        postParams.add(new HttpUtils.PostParam("tools", tools));
+        postParams.add(new HttpUtils.PostParam("tool_choice", params.getToolChoice()));
+    }
+
+    /**
+     * 带 tools 的对话（function calling 便捷入口）。
+     *
+     * <p>调用方负责 tool 循环：循环中把 assistant 的 tool_calls 与 tool 结果消息
+     * 追加到 {@link LLMOptionParams#setMessageHistory(List)} 传入的历史中，逐轮调用本方法，
+     * 直到 {@link LLMResponse#hasToolCalls()} 为 false（模型给出最终回答）。
+     *
+     * <p>消息组装助手：{@link #assistantToolCallsMsg(List)} / {@link #toolResultMsg(String, String, String)}。
+     *
+     * <p>LLMProvider 保持无状态、单次请求语义，不持有对话上下文。
+     */
+    public final LLMResponse chatWithTools(IAgentContext context, UserPrompt prompt,
+                                           List<String> systemPrompt, LLMOptionParams params) {
+        return chat(context, prompt, systemPrompt, true, TISJsonSchema.off(), params);
+    }
+
     public final LLMResponse chat(IAgentContext context, UserPrompt prompt, List<String> systemPrompt,
                                   boolean logSummary,
-                                  ITISJsonSchema jsonOutput, LLMOptionParams params) {
-        ExecuteLog executeLog = ExecuteLog.create(this.printLog, prompt, context, getLogger());
+                                  ITISJsonSchema jsonOutput, LLMOptionParams params) {        ExecuteLog executeLog = ExecuteLog.create(this.printLog, prompt, context, getLogger());
         try {
             // 构建请求参数
             List<HttpUtils.PostParam> postParams = new ArrayList<>();
@@ -304,8 +364,10 @@ public abstract class LLMProvider extends ParamsConfig {
             //            userMessage.put("content", prompt.getPrompt());
             //            messages.add(userMessage);
             //            postParams.add(new HttpUtils.PostParam("messages", messages));
-            // 用户消息
-            this.addMessage(prompt, systemPrompt, postParams);
+            // 用户消息（tool 循环时使用预组装的完整消息历史）
+            if (!this.addMessageHistory(params, postParams)) {
+                this.addMessage(prompt, systemPrompt, postParams);
+            }
 
             // JSON 输出模式：通过提示增强实现
             if (jsonOutput.isContainSchema()) {
@@ -313,6 +375,9 @@ public abstract class LLMProvider extends ParamsConfig {
                 // （已在 chatJson 中增强 prompt，此处无需再次添加 schema 提示）
             }
             this.addCustomizeParams(jsonOutput, systemPrompt, params, postParams);
+
+            // function calling：下发 tools（tools 为空时不写键，请求体不变）
+            this.addToolsParams(params, postParams);
 
             // 采样参数
             // params.setSamplingParams(sampling, postParams);
@@ -602,6 +667,101 @@ public abstract class LLMProvider extends ParamsConfig {
         return response;
     }
 
+    /**
+     * 解析 OpenAI 兼容响应体的 tool_calls 段。
+     *
+     * <p>响应形态：
+     * <pre>
+     * { "choices": [ { "message": { "tool_calls": [
+     *   { "id": "call_xxx", "type": "function",
+     *     "function": { "name": "get_widget_schema", "arguments": "{\"impl\":\"...\"}" } }
+     * ] } } ] }
+     * </pre>
+     *
+     * <p>空安全：无 choices / message / tool_calls（或空数组、畸形项）时返回空列表，不抛异常——
+     * 普通（非 tool）响应走此方法同样安全。
+     *
+     * @return 解析结果；永不为 null
+     */
+    public static List<ToolCallResult> parseToolCalls(JSONObject responseJson) {
+        if (responseJson == null) {
+            return Collections.emptyList();
+        }
+        JSONArray choices = responseJson.getJSONArray("choices");
+        if (choices == null || choices.isEmpty()) {
+            return Collections.emptyList();
+        }
+        JSONObject message = choices.getJSONObject(0).getJSONObject("message");
+        if (message == null) {
+            return Collections.emptyList();
+        }
+        JSONArray toolCalls = message.getJSONArray("tool_calls");
+        if (toolCalls == null || toolCalls.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ToolCallResult> result = new ArrayList<>(toolCalls.size());
+        for (int i = 0; i < toolCalls.size(); i++) {
+            JSONObject call = toolCalls.getJSONObject(i);
+            if (call == null) {
+                continue;
+            }
+            JSONObject function = call.getJSONObject("function");
+            if (function == null || StringUtils.isEmpty(function.getString("name"))) {
+                continue; // 畸形项跳过
+            }
+            result.add(new ToolCallResult(
+                    call.getString("id"),
+                    function.getString("name"),
+                    StringUtils.trimToEmpty(function.getString("arguments"))));
+        }
+        return result;
+    }
+
+    /**
+     * 组装 tool 循环中的 assistant 消息（含本次请求的 tool_calls），
+     * 追加到 {@link LLMOptionParams#setMessageHistory(List)} 历史中回传。
+     *
+     * <p>形态：{@code {"role":"assistant","content":null,"tool_calls":[...]}}
+     * （tool_calls 结构与请求时的 LLMTool.toJson 对齐）
+     *
+     * @param toolCalls 本次响应解析出的 tool 调用
+     */
+    public static JSONObject assistantToolCallsMsg(List<ToolCallResult> toolCalls) {
+        JSONArray calls = new JSONArray();
+        for (ToolCallResult call : toolCalls) {
+            JSONObject function = new JSONObject();
+            function.put("name", call.getName());
+            function.put("arguments", call.getArguments());
+
+            JSONObject callJson = new JSONObject();
+            callJson.put("id", call.getId());
+            callJson.put("type", "function");
+            callJson.put("function", function);
+            calls.add(callJson);
+        }
+        JSONObject msg = new JSONObject();
+        msg.put("role", "assistant");
+        msg.put("content", null);
+        msg.put("tool_calls", calls);
+        return msg;
+    }
+
+    /**
+     * 组装 tool 循环中的 tool 结果消息（OpenAI 兼容形态）。
+     *
+     * <p>形态：{@code {"role":"tool","tool_call_id":<id>,"content":<result>}}
+     *
+     * @param toolCallId 原样回传 {@link ToolCallResult#getId()}
+     * @param content    业务侧执行 tool 的结果（文本）
+     */
+    public static JSONObject toolResultMsg(String toolCallId, String content) {
+        JSONObject msg = new JSONObject();
+        msg.put("role", "tool");
+        msg.put("tool_call_id", toolCallId);
+        msg.put("content", content);
+        return msg;
+    }
+
     public static JSONObject parseJsonObjectFromLLMResponse(String content) {
         if (StringUtils.isEmpty(content)) {
             throw new IllegalArgumentException("illegal param content can not be empty");
@@ -668,6 +828,10 @@ public abstract class LLMProvider extends ParamsConfig {
         private String model;
         private boolean success;
         private String errorMessage;
+        /**
+         * 模型请求的 tool 调用；空列表表示模型给出最终回答（非 tool 调用）
+         */
+        private List<ToolCallResult> toolCalls = Collections.emptyList();
 
         public final ExecuteLog executeLog;
 
@@ -677,6 +841,21 @@ public abstract class LLMProvider extends ParamsConfig {
 
         public LLMResponse(ExecuteLog executeLog) {
             this.executeLog = executeLog;
+        }
+
+        public List<ToolCallResult> getToolCalls() {
+            return toolCalls;
+        }
+
+        public void setToolCalls(List<ToolCallResult> toolCalls) {
+            this.toolCalls = (toolCalls == null) ? Collections.emptyList() : toolCalls;
+        }
+
+        /**
+         * @return true 表示模型请求执行 tool，调用方应执行并把结果回喂后继续下一轮
+         */
+        public boolean hasToolCalls() {
+            return !toolCalls.isEmpty();
         }
 
         public String getContent() {

@@ -26,8 +26,10 @@ import com.google.common.collect.Lists;
 import com.qlangtech.tis.aiagent.core.IAgentContext;
 import com.qlangtech.tis.aiagent.llm.ITISJsonSchema;
 import com.qlangtech.tis.aiagent.llm.LLMOptionParams;
+import com.qlangtech.tis.aiagent.llm.LLMTool;
 import com.qlangtech.tis.aiagent.llm.TISJsonSchema;
 import com.qlangtech.tis.aiagent.llm.LLMProvider;
+import com.qlangtech.tis.aiagent.llm.ToolCallResult;
 import com.qlangtech.tis.aiagent.llm.UserPrompt;
 import com.qlangtech.tis.extension.TISExtension;
 import com.qlangtech.tis.lang.TisException;
@@ -156,6 +158,45 @@ public class AnthropicLLMProvider extends LLMProvider {
         super.addMessage(prompt, Collections.emptyList(), postParams);
     }
 
+    /**
+     * Anthropic Messages API 的 tools 下发格式（与 OpenAI 兼容族不同，覆盖基类实现）：
+     *
+     * <pre>
+     * "tools": [ { "name", "description", "input_schema": {JSON Schema} } ],
+     * "tool_choice": { "type": "auto" }        // 或 { "type": "any" } / { "type": "tool", "name": "..." }
+     * </pre>
+     *
+     * <p>OpenAI 的 {@code tool_choice: "auto"}（字符串）对应 Anthropic 的
+     * {@code tool_choice: {"type": "auto"}}（对象）；"required" 对应 {"type": "any"}。
+     *
+     * @see LLMTool#toJson() OpenAI 形态（基类默认实现使用）
+     */
+    @Override
+    protected void addToolsParams(LLMOptionParams params, List<HttpUtils.PostParam> postParams) {
+        if (params.getTools().isEmpty()) {
+            return;
+        }
+        JSONArray tools = new JSONArray();
+        for (LLMTool tool : params.getTools()) {
+            JSONObject function = tool.toJson().getJSONObject("function");
+            JSONObject anthropicTool = new JSONObject();
+            anthropicTool.put("name", function.getString("name"));
+            anthropicTool.put("description", function.getString("description"));
+            anthropicTool.put("input_schema", function.getJSONObject("parameters"));
+            tools.add(anthropicTool);
+        }
+        postParams.add(new HttpUtils.PostParam("tools", tools));
+
+        // OpenAI 字符串形态 → Anthropic 对象形态
+        JSONObject toolChoice = new JSONObject();
+        if ("required".equals(params.getToolChoice())) {
+            toolChoice.put("type", "any");
+        } else {
+            toolChoice.put("type", "auto");
+        }
+        postParams.add(new HttpUtils.PostParam("tool_choice", toolChoice));
+    }
+
     @Override
     protected TokenUsageSummary getTokenUsageSummary(JSONObject responseJson) {
         // token 使用统计
@@ -200,9 +241,45 @@ public class AnthropicLLMProvider extends LLMProvider {
             return false;
         }
 
+        // 解析 tool_use block：
+        // { "content": [ { "type": "tool_use", "id": "toolu_xxx", "name": "get_widget_schema",
+        //                 "input": { "impl": "..." } } ], "stop_reason": "tool_use" }
+        response.setToolCalls(parseToolUseBlocks(responseJson));
+
         response.setModel(responseJson.getString("model"));
 
         return true;
+    }
+
+    /**
+     * 从 Anthropic 响应体的 {@code content[]} 数组中解析 {@code type:"tool_use"} 块，
+     * 转为统一的 {@link ToolCallResult} 载体。
+     *
+     * <p>与 OpenAI 兼容族的差异：arguments 在 Anthropic 侧是对象（{@code input}）而非
+     * JSON 字符串，此处序列化回字符串以对齐 {@link ToolCallResult#getArguments()} 契约；
+     * 空 input 序列化为 "{}"。
+     *
+     * <p>空安全：无 content / 无 tool_use 块（普通文本回答）时返回空列表。
+     */
+    private static List<ToolCallResult> parseToolUseBlocks(JSONObject responseJson) {
+        JSONArray contentArray = responseJson.getJSONArray("content");
+        if (contentArray == null || contentArray.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ToolCallResult> result = new ArrayList<>();
+        for (int i = 0; i < contentArray.size(); i++) {
+            JSONObject block = contentArray.getJSONObject(i);
+            if (block == null || !"tool_use".equals(block.getString("type"))) {
+                continue;
+            }
+            if (StringUtils.isEmpty(block.getString("name"))) {
+                continue; // 畸形项跳过
+            }
+            JSONObject input = block.getJSONObject("input");
+            String arguments = (input == null) ? "{}" : input.toJSONString();
+            result.add(new ToolCallResult(block.getString("id"), block.getString("name"), arguments));
+        }
+        return result;
     }
 
     @Override

@@ -175,6 +175,7 @@ public class QWenLLMProvider extends LLMProvider {
                             + ":" + entry.getValue()).collect(Collectors.joining(",")));
             return false;
         }
+        response.setToolCalls(parseToolCalls(responseJson));
         return true;
     }
 

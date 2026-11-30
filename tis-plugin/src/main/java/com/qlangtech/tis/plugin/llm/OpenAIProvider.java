@@ -109,6 +109,7 @@ public class OpenAIProvider extends LLMProvider {
                 return false;
             }
         }
+        response.setToolCalls(parseToolCalls(responseJson));
         response.setModel(this.getModel());
         return true;
     }
@@ -124,7 +125,9 @@ public class OpenAIProvider extends LLMProvider {
                 if ("length".equals(finishReason)) {
                     logger.warn("Response was truncated due to max_tokens limit");
                 }
-                return new StringBuilder(message.getString("content"));
+                // tool_calls 响应的 content 为 null（模型请求执行 tool 时不附文本）
+                String content = message.getString("content");
+                return (content == null) ? new StringBuilder() : new StringBuilder(content);
             }
         }
         return null;
