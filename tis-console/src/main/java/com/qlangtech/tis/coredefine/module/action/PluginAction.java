@@ -51,6 +51,7 @@ import com.qlangtech.tis.extension.model.UpdateCenter.DownloadJob;
 import com.qlangtech.tis.extension.model.UpdateCenter.UpdateCenterJob;
 import com.qlangtech.tis.extension.model.UpdateSite;
 import com.qlangtech.tis.extension.model.UpdateSite.Plugin;
+import com.qlangtech.tis.extension.util.GroovyShellUtil;
 import com.qlangtech.tis.extension.util.PluginExtraProps.Props;
 import com.qlangtech.tis.extension.util.TextFile;
 import com.qlangtech.tis.manage.PermissionConstant;
@@ -86,6 +87,7 @@ import com.qlangtech.tis.util.ItemsSaveResult;
 import com.qlangtech.tis.util.PluginItems;
 import com.qlangtech.tis.util.PluginItems.PluginItemsSaveEvent;
 import com.qlangtech.tis.util.PluginItems.PluginItemsSaveObserver;
+import com.qlangtech.tis.util.RelevantFieldsContextAttrValMap;
 import com.qlangtech.tis.util.Selectable;
 import com.qlangtech.tis.util.UploadPluginMeta;
 import com.qlangtech.tis.workflow.pojo.DatasourceDb;
@@ -368,8 +370,31 @@ public class PluginAction extends BasicModule {
     if (itemJson == null) {
       throw new IllegalArgumentException("json post param 'item' can not be null");
     }
-    AttrValMap itemValMap = AttrValMap.parseDescribableMap(Optional.empty(), itemJson);
-    context.put(AttrValMap.class.getName(), itemValMap);
+    // 前端提交的 item 投影只是表单的一个子集，可能缺少尚未填写的必填字段（例如
+    // LinkReference 的 targetField），若按全量表单必填语义实例化会误抛
+    // "prop:xxx can not be empty" 异常。这里将 descriptor 全字段纳入白名单，
+    // 且全部按「有就带上，没有也不报错」的宽松语义（NonRequiredPropertyType）实例化，
+    // 校验阶段不收集任何字段（候选刷新并非表单保存，本就不该做必填校验）
+    RelevantFieldsContextAttrValMap.RelevantFieldKeys relevantFieldKeysCreator =
+      new RelevantFieldsContextAttrValMap.RelevantFieldKeys(descField.field) {
+        @Override
+        protected List<String> toFieldValiateRelevantKeysCreator(Descriptor descriptor) {
+          return Collections.emptyList();
+        }
+
+        @Override
+        protected List<String> toFieldNewInstanceRelevantKeysCreator() {
+          return descField.getTargetDesc().getPluginFormPropertyTypes().getKVTuples().stream() //
+            .map(Map.Entry::getKey).toList();
+        }
+      };
+
+    RelevantFieldsContextAttrValMap<?> relevantFieldsContext =
+      RelevantFieldsContextAttrValMap.createRelevantFieldsContext(this, context, itemJson, relevantFieldKeysCreator);
+    // createRelevantFieldsContext 按引用持有 relevantFieldKeys，此处追加的全字段
+    // （fieldValRequired=false，必填校验放宽）对懒求值的属性集过滤同样可见
+    relevantFieldKeysCreator.addToFieldNewInstanceRelevantKeys();
+    GroovyShellUtil.setPlugin((Describable) relevantFieldsContext.createPluginInstance());
 
     if (descField.getFieldPropType().typeIdentity() == FormFieldType.SELECTABLE.getIdentity()) {
       options = DescriptorsJSON.getSelectOptions(descField.getTargetDesc(), descField.getFieldPropType(),
