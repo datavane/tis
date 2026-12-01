@@ -20,6 +20,9 @@ package com.qlangtech.tis.plugin.annotation;
 import com.alibaba.citrus.turbine.Context;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.qlangtech.tis.extension.DescriptorUseableShortComment;
+import com.qlangtech.tis.manage.common.Option;
+import com.qlangtech.tis.manage.common.OptionWithEndType;
 import com.qlangtech.tis.plugin.ValidatorCommons;
 import com.qlangtech.tis.runtime.module.misc.IControlMsgHandler;
 import com.qlangtech.tis.runtime.module.misc.IFieldErrorHandler;
@@ -37,34 +40,34 @@ import java.util.stream.Collectors;
  * @author 百岁（baisui@qlangtech.com）
  * @date 2020/04/13
  */
-public enum Validator implements InputValueValidator {
+public enum Validator implements InputValueValidator, DescriptorUseableShortComment {
 
-    require(new ValidateRule(false, null, ValidatorCommons.MSG_EMPTY_INPUT_ERROR) {
+    require("必填，不能为空白", new ValidateRule(false, null, ValidatorCommons.MSG_EMPTY_INPUT_ERROR) {
         @Override
         public boolean isValid(String fieldData) {
             return StringUtils.isNotBlank(fieldData);
         }
     }) //
-    , user_name(rule(ValidatorCommons.pattern_user_name, ValidatorCommons.MSG_USER_NAME_ERROR)) //
-    , email(rule(ValidatorCommons.EMAIL_PATTERN, ValidatorCommons.MSG_EMAIL_ERROR)) //
-    , mobile(rule(ValidatorCommons.MOBILE_PATTERN, ValidatorCommons.MSG_MOBILE_ERROR)) //
-    , forbid_start_with_number(rule(ValidatorCommons.PATTERN_FORBID_START_WITH_NUMBER,
+    , user_name("字母数字下划线点减号$组成", rule(ValidatorCommons.pattern_user_name, ValidatorCommons.MSG_USER_NAME_ERROR)) //
+    , email("Email 格式", rule(ValidatorCommons.EMAIL_PATTERN, ValidatorCommons.MSG_EMAIL_ERROR)) //
+    , mobile("手机号：1 开头 11 位", rule(ValidatorCommons.MOBILE_PATTERN, ValidatorCommons.MSG_MOBILE_ERROR)) //
+    , forbid_start_with_number("不能以数字开头", rule(ValidatorCommons.PATTERN_FORBID_START_WITH_NUMBER,
             ValidatorCommons.MSG_FORBID_START_WITH_NUMBER)) //
-    , identity(rule(ValidatorCommons.pattern_identity, ValidatorCommons.MSG_IDENTITY_ERROR),
+    , identity("标识符：字母数字下划线减号", rule(ValidatorCommons.pattern_identity, ValidatorCommons.MSG_IDENTITY_ERROR),
             rule(ValidatorCommons.PATTERN_FORBID_START_WITH_NUMBER, ValidatorCommons.MSG_FORBID_START_WITH_NUMBER)) //
     // 更严格不能有减号
-    , identity_strict(rule(ValidatorCommons.pattern_identity_strict, ValidatorCommons.MSG_IDENTITY_ERROR),
+    , identity_strict("严格标识：不允许减号", rule(ValidatorCommons.pattern_identity_strict, ValidatorCommons.MSG_IDENTITY_ERROR),
             rule(ValidatorCommons.PATTERN_FORBID_START_WITH_NUMBER, ValidatorCommons.MSG_FORBID_START_WITH_NUMBER)), //
-    integer(rule(ValidatorCommons.pattern_integer, ValidatorCommons.MSG_INTEGER_ERROR)), //
-    host(rule(ValidatorCommons.host_pattern, ValidatorCommons.MSG_HOST_IP_ERROR))//
-    , hostWithoutPort(rule(ValidatorCommons.host_without_port_pattern,
+    integer("整数（可为 0 或负数）", rule(ValidatorCommons.pattern_integer, ValidatorCommons.MSG_INTEGER_ERROR)), //
+    host("IP/主机名:端口", rule(ValidatorCommons.host_pattern, ValidatorCommons.MSG_HOST_IP_ERROR))//
+    , hostWithoutPort("IP 或主机名，不含端口", rule(ValidatorCommons.host_without_port_pattern,
             ValidatorCommons.MSG_HOST_IP_WITHOUT_PORT_ERROR)), //
-    url(rule(ValidatorCommons.PATTERN_URL, ValidatorCommons.MSG_URL_ERROR)) //
-    , db_col_name(rule(ValidatorCommons.PATTERN_DB_COL_NAME, ValidatorCommons.MSG_DB_COL_NAME_ERROR)) //
-    , relative_path(rule(ValidatorCommons.PATTERN_RELATIVE_PATH, ValidatorCommons.MSG_RELATIVE_PATH_ERROR)) //
-    , absolute_path(rule(ValidatorCommons.PATTERN_ABSOLUTE_PATH, ValidatorCommons.MSG_ABSOLUTE_PATH_ERROR)) //
-    , none_blank(rule(false, ValidatorCommons.PATTERN_NONE_BLANK, ValidatorCommons.MSG_NONE_BLANK_ERROR)) //
-    , positive_integer(rule(ValidatorCommons.pattern_positive_integer, ValidatorCommons.MSG_POSITIVE_INTEGER_ERROR));
+    url("URL 格式", rule(ValidatorCommons.PATTERN_URL, ValidatorCommons.MSG_URL_ERROR)) //
+    , db_col_name("数据库列名格式", rule(ValidatorCommons.PATTERN_DB_COL_NAME, ValidatorCommons.MSG_DB_COL_NAME_ERROR)) //
+    , relative_path("相对路径格式", rule(ValidatorCommons.PATTERN_RELATIVE_PATH, ValidatorCommons.MSG_RELATIVE_PATH_ERROR)) //
+    , absolute_path("以 / 开头的绝对路径", rule(ValidatorCommons.PATTERN_ABSOLUTE_PATH, ValidatorCommons.MSG_ABSOLUTE_PATH_ERROR)) //
+    , none_blank("内容不能为纯空白", rule(false, ValidatorCommons.PATTERN_NONE_BLANK, ValidatorCommons.MSG_NONE_BLANK_ERROR)) //
+    , positive_integer("正整数（不含 0）", rule(ValidatorCommons.pattern_positive_integer, ValidatorCommons.MSG_POSITIVE_INTEGER_ERROR));
 
     public static void main(String[] args) {
         int index = 1;
@@ -74,7 +77,8 @@ public enum Validator implements InputValueValidator {
 
     }
 
-    private Validator(ValidateRule... rules) {
+    private Validator(String shortComment, ValidateRule... rules) {
+        this.shortComment = shortComment;
         this.rules = Objects.requireNonNull(rules, "rules can not be null");
         this.fieldValidator = (msgHandler, context, fieldKey, fieldData) -> {
             for (ValidateRule rule : rules) {
@@ -88,6 +92,15 @@ public enum Validator implements InputValueValidator {
 
     public static Validator parse(String token) {
         return Objects.requireNonNull(Validator.valueOf(token));
+    }
+
+    /**
+     * 内置校验规则候选清单：label=常量名、shortComment→选项 help。
+     * 由 {@code PresetValidator.json} 的 {@code enum} 键以 groovy 静态 getter 方式引用
+     * （{@code List} 字段不会触发 {@code PropertyType#resolveEnumProp} 的枚举反射分支，须显式供给）。
+     */
+    public static List<Option> getValidatorOptions() {
+        return OptionWithEndType.createEnumOptions(Validator.class);
     }
 
     public static ValidateRule rule(Pattern p, String errMsg) {
@@ -119,9 +132,19 @@ public enum Validator implements InputValueValidator {
 
     private final IFieldValidator fieldValidator;
     public final ValidateRule[] rules;
+    private final String shortComment;
 
     public IFieldValidator getFieldValidator() {
         return this.fieldValidator;
+    }
+
+    /**
+     * 校验规则的一句话说明（如「Email 格式」），经 {@code OptionWithEndType.createEnumOptions}
+     * 落到前端选项 help，让使用者在下拉里直接看懂每条规则的含义。
+     */
+    @Override
+    public String shortComment() {
+        return this.shortComment;
     }
 
     public static final String FORM_ERROR_SUMMARY = "提交表单内容有错误";

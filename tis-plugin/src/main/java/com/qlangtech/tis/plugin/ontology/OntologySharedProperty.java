@@ -47,11 +47,11 @@ public abstract class OntologySharedProperty extends Ontology implements Identit
     @FormField(ordinal = 2, type = FormFieldType.INPUTTEXT, validate = {Validator.identity_strict})
     public String alias;
 
-    @FormField(ordinal = 3, type = FormFieldType.ENUM, validate = {Validator.require, Validator.integer})
-    public int type;
+    @FormField(ordinal = 3, type = FormFieldType.ENUM, validate = {Validator.require})
+    public OntologyType type;
 
     public OntologyType getOntologyType() {
-        return OntologyType.parse(this.type);
+        return this.type;
     }
 
     public static OntologySharedProperty load(OntologyPluginMeta meta, String idVal) {

@@ -20,14 +20,17 @@ package com.qlangtech.tis.plugin.ontology;
 
 import com.alibaba.citrus.turbine.Context;
 import com.alibaba.fastjson.annotation.JSONField;
+import com.qlangtech.tis.TIS;
 import com.qlangtech.tis.extension.Describable;
 import com.qlangtech.tis.extension.Descriptor;
 import com.qlangtech.tis.extension.DescriptorUseableShortComment;
 import com.qlangtech.tis.extension.TISExtension;
 import com.qlangtech.tis.extension.impl.XmlFile;
+import com.qlangtech.tis.extension.util.PluginExtraProps;
 import com.qlangtech.tis.plugin.IEndTypeGetter;
 import com.qlangtech.tis.plugin.IPluginStore;
 import com.qlangtech.tis.plugin.IdentityName;
+import com.qlangtech.tis.plugin.ds.DBIdentity;
 import com.qlangtech.tis.plugin.datax.transformer.PluginLiteria;
 import com.qlangtech.tis.plugin.ontology.impl.OntologyPluginMeta;
 import com.qlangtech.tis.plugin.ontology.impl.storegetter.BaiscAssistStoreGetter;
@@ -37,6 +40,7 @@ import com.qlangtech.tis.util.IPluginContext;
 import com.qlangtech.tis.util.Selectable;
 import com.qlangtech.tis.util.UploadPluginMeta;
 import org.apache.commons.io.FileUtils;
+import static com.qlangtech.tis.plugin.ontology.OntologyDomain.NAME_ONTOLOGY_DOMAIN;
 import org.apache.commons.lang.StringUtils;
 
 import java.io.File;
@@ -207,6 +211,48 @@ public abstract class Ontology implements Describable<Ontology>, IdentityName, I
      */
     public static OntologyFunction loadFunctionDetail(String ontologyName, String functionName) {
         return OntologyEnum.Function.load(OntologyPluginMeta.create(OntologyEnum.Function, ontologyName).setPluginIdVal(functionName));
+    }
+
+    /**
+     * 构建本体资源「新增」creator（候选唯一，displayName 由调用方以描述符常量显式指定，
+     * 如 {@code DefaultOntologyValueType.DefaultDesc#KEY_DISPLAY_NAME_VALUE_TYPE}），点击后由前端
+     * creator-router 打开对应本体资源的创建向导。candidate 的 extraParam 将目标存储锁定为
+     * <b>当前本体域</b>的该资源类型（{@code ontology_<domain>,ontology-type_<typeIdentity>,create_true}），
+     * 与前端 {@code createOntologyTypeMeta(...)} 的拼装口径一致。
+     *
+     * <p>candidate 的 hetero 指向 {@link #ONTOLOGY}（identity {@code ontology}），
+     * 服务端经 {@code HeteroEnum.of} 反查后由 {@code ONTOLOGY#getPluginStore} 依据
+     * extraParam 中的 ontology-type 路由到对应插件存储。
+     *
+     * @param ontologyEnum     目标本体资源类型（如 ValueType / SharedProperty / ObjectType）
+     * @param entryDisplayName 创建入口显示名，取对应描述符的 displayName 常量
+     */
+    public static PluginExtraProps.FieldRefCreator createOntologyEntryCreator(
+            OntologyEnum ontologyEnum, String entryDisplayName) {
+        Objects.requireNonNull(ontologyEnum, "param ontologyEnum can not be null");
+        if (StringUtils.isEmpty(entryDisplayName)) {
+            throw new IllegalArgumentException("param entryDisplayName can not be empty");
+        }
+        OntologyPluginMeta meta = OntologyPluginMeta.createPluginMeta();
+        String domain = meta.getDomain();
+        if (StringUtils.isEmpty(domain)) {
+            throw new IllegalStateException("param domain can not be empty");
+        }
+        PluginExtraProps.FieldRefCreator creator = new PluginExtraProps.FieldRefCreator();
+        creator.setAssistType(PluginExtraProps.RouterAssistType.paramCfg);
+        // 候选专用 meta 单独构建：createPluginMeta() 返回的是当前请求 context 共享实例，
+        // 不能直接在其上追加键，否则会污染本次表单请求上下文
+        String extraParams = UploadPluginMeta.create(ONTOLOGY) //
+                .putExtraParams(NAME_ONTOLOGY_DOMAIN, domain) //
+                .putExtraParams(KEY_ONTOLOGY, ontologyEnum.getTypeIdentity()) //
+                .putExtraParams(DBIdentity.KEY_CREATE, Boolean.TRUE.toString()) //
+                .serialExtraParams();
+        PluginExtraProps.CandidatePlugin candidate = new PluginExtraProps.CandidatePlugin(//
+                entryDisplayName //
+                , Optional.empty(), ONTOLOGY.identity, false);
+        candidate.setExtraParam(extraParams);
+        creator.addCandidatePlugin(candidate);
+        return creator.disableEnableManage();
     }
 
     // ================================================================

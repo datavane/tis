@@ -49,7 +49,7 @@ import java.util.stream.Collectors;
  * // @see MetadataOfValueType
  */
 public abstract class OntologyValueType extends Ontology implements IdentityName, MultiStepsSupportHost,
-        IPluginStore.ManipuldateProcessor {
+        IPluginStore.ManipuldateProcessor, OntologyType.OntologyTypeGetter {
 
     /**
      * 值类型
@@ -88,11 +88,11 @@ public abstract class OntologyValueType extends Ontology implements IdentityName
             return Collections.emptyList();
         }
         for (Map.Entry<Class<? extends Descriptor>, Describable> entry : classDescribableMap.entrySet()) {
-            if (!(entry.getValue() instanceof OntologyProperty ontologyProp)) {
+            if (!(entry.getValue() instanceof OntologyType.OntologyTypeGetter ontologyProp)) {
                 throw new IllegalStateException("entry.getValue() must be type of "
-                        + OntologyProperty.class.getName() + " but now is " + entry.getValue().getClass().getName());
+                        + OntologyType.OntologyTypeGetter.class.getName() + " but now is " + entry.getValue().getClass().getName());
             }
-            OntologyType selectedType = ontologyProp.parseOntologyType();
+            OntologyType selectedType = ontologyProp.getOntologyType();
 
             return getMatchedValTypeOptions(meta, selectedType);
         }

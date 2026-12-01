@@ -32,6 +32,7 @@ import com.qlangtech.tis.plugin.annotation.FormFieldType;
 import com.qlangtech.tis.plugin.ds.BasicMultiSelectSingleValElementCreatorFactory;
 import com.qlangtech.tis.plugin.ds.ElementCreatorFactory;
 import com.qlangtech.tis.plugin.ds.ViewContent;
+import com.qlangtech.tis.plugin.IPluginStore;
 import com.qlangtech.tis.util.AttrValMap;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -56,6 +57,8 @@ import static com.qlangtech.tis.plugin.ds.ElementCreatorFactory.PROPERTY_TUPLES_
  *   <li><b>非 describable 字段</b>：{@code "port": 3306} → {@code "port": { "_primaryVal": 3306 }}</li>
  *   <li><b>describable 字段（oneOf）</b>：从扁平值中取 {@code id} 字段值，匹配对应 Descriptor，
  *       还原为 {@code { "descVal": { "impl": "...", "vals": { ... } } }}</li>
+ *   <li><b>MULTI_DESCRIBLE_PLUGIN 字段（type-13）</b>：扁平对象数组还原为
+ *       {@code { "descVal": { "vals": { <行键>: { "impl", "vals" } } } }}（行内递归本规则表）</li>
  * </ol>
  *
  * @author 百岁 (baisui@qlangtech.com)
@@ -114,19 +117,87 @@ public class FlatJsonToTisConverter {
             String fieldName = entry.getKey();
             Object value = entry.getValue();
             PropertyType pt = (PropertyType) propertyTypes.get(fieldName);
-
-            if (pt != null && pt.isDescribable()) {
-                // oneOf 字段：需要还原 descVal 包装
-                if (!(value instanceof Map<?, ?>)) {
-                    throw new IllegalStateException("fieldName:" + fieldName + " type error,value:" + String.valueOf(value));
-                }
-                Map<String, Object> flatOneOf = (Map<String, Object>) value;
-                result.put(fieldName, convertDescribableField(flatOneOf, pt));
-            } else {
-                JSONObject wrapped = convertPrimaryProperty(fieldName, pt, value);
-                result.put(fieldName, wrapped);
-            }
+            result.put(fieldName, convertFieldValue(fieldName, value, pt));
         }
+        return result;
+    }
+
+    /**
+     * 单字段值的三路分发（根级与嵌套 Describable 的 vals 共用同一份规则表——
+     * 此前嵌套层（convertDescribableField 的 inner 循环）漏了 type-13 分支，
+     * 导致 ObjectActionType.objectRule.propertyMappings 这类「规则内的映射行」
+     * 被包进 _primaryVal、下游解析抛 "descVal can not be null"）。
+     */
+    private static Object convertFieldValue(String fieldName, Object value, PropertyType pt) {
+        if (pt != null && pt.formField.type() == FormFieldType.MULTI_DESCRIBLE_PLUGIN) {
+            // type-13（MULTI_DESCRIBLE_PLUGIN）字段：LLM 侧是扁平对象数组
+            // （schemaFieldType() 对 List 字段恒为 Array），POST 深层格式是
+            // {descVal:{vals:{<key>:{impl,vals}}}}（行键任意，见
+            // Descriptor#getSelectedMultiNestDescriblePlugin 只读 descVal.vals）。
+            // 注意该分支必须在 isDescribable 之前：List 字段的 isDescribable()==false
+            // （fieldClazz 是 List），走 _primaryVal 包装会在下游解析时抛
+            // "descVal can not be null"。
+            return convertMultiDescribleField(fieldName, value, pt);
+        } else if (pt != null && pt.isDescribable()) {
+            // oneOf 字段：需要还原 descVal 包装
+            if (!(value instanceof Map<?, ?>)) {
+                throw new IllegalStateException("fieldName:" + fieldName + " type error,value:" + String.valueOf(value));
+            }
+            Map<String, Object> flatOneOf = (Map<String, Object>) value;
+            return convertDescribableField(flatOneOf, pt);
+        } else {
+            return convertPrimaryProperty(fieldName, pt, value);
+        }
+    }
+
+    /**
+     * 还原 MULTI_DESCRIBLE_PLUGIN 字段（type-13）
+     * <pre>
+     * 输入（LLM 扁平数组，元素不带 impl —— 元素类型由 desClazz 唯一确定）：
+     * [ { "prop": "order_id", "label": "订单ID" }, { "prop": "amount", "label": "金额" } ]
+     * 输出（POST 深层格式，行键取数组下标）：
+     * { "descVal": { "vals": {
+     *      "0": { "impl": "<desClazz FQCN>", "vals": { "prop": {"_primaryVal": "order_id"}, ... } },
+     *      "1": { "impl": "...", "vals": { ... } } } } }
+     * </pre>
+     * 行内字段走 {@link #convertVals(JSONObject, Descriptor)} 递归——行元素本身
+     * 还可以含嵌套多态 / 再嵌套 type-13 字段。
+     */
+    private static JSONObject convertMultiDescribleField(String fieldName, Object value, PropertyType pt) {
+        if (!(value instanceof JSONArray)) {
+            throw new IllegalStateException("fieldName:" + fieldName + " ("
+                    + FormFieldType.MULTI_DESCRIBLE_PLUGIN + ") flat value must be "
+                    + JSONArray.class.getSimpleName() + " but now is "
+                    + (value == null ? "null" : value.getClass().getName()));
+        }
+        JSONArray rows = (JSONArray) value;
+
+        final Class rowClazz = pt.getItemType();
+        if (rowClazz == null || !IPluginStore.MultiDescribleElement.class.isAssignableFrom(rowClazz)) {
+            throw new IllegalStateException("fieldName:" + fieldName + " itemType is not a "
+                    + IPluginStore.MultiDescribleElement.class.getSimpleName() + ":"
+                    + (rowClazz == null ? "null" : rowClazz.getName()));
+        }
+        Descriptor rowDescriptor = Objects.requireNonNull(TIS.get().getDescriptor(rowClazz.getName()),
+                "desClazz:" + rowClazz.getName() + " of field:" + fieldName
+                        + " can not find relevant Descriptor");
+
+        JSONObject innerVals = new JSONObject();
+        for (int i = 0; i < rows.size(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            if (row == null) {
+                throw new IllegalStateException("fieldName:" + fieldName + " row[" + i + "] can not be null");
+            }
+            JSONObject rowItem = new JSONObject();
+            rowItem.put(AttrValMap.PLUGIN_EXTENSION_IMPL, rowClazz.getName());
+            rowItem.put(AttrValMap.PLUGIN_EXTENSION_VALS, convertVals(row, rowDescriptor));
+            innerVals.put(String.valueOf(i), rowItem);
+        }
+
+        JSONObject descVal = new JSONObject();
+        descVal.put(AttrValMap.PLUGIN_EXTENSION_VALS, innerVals);
+        JSONObject result = new JSONObject();
+        result.put(KEY_DESC_VAL, descVal);
         return result;
     }
 
@@ -202,7 +273,8 @@ public class FlatJsonToTisConverter {
         JSONObject descVal = new JSONObject();
         descVal.put(AttrValMap.PLUGIN_EXTENSION_IMPL, matchedDesc.getId());
 
-        // 除 id 外的字段递归转换为 vals
+        // 除 id 外的字段递归转换为 vals（走与根级同一份三路分发：嵌套层内还可能有
+        // type-13 / 再嵌套 oneOf，见 convertFieldValue）
         JSONObject innerVals = new JSONObject();
         Map<String, IPropertyType> innerPts = matchedDesc.getPropertyTypes();
 
@@ -211,16 +283,8 @@ public class FlatJsonToTisConverter {
                 continue;
             }
             PropertyType innerPt = (PropertyType) innerPts.get(entry.getKey());
-            if (innerPt != null && innerPt.isDescribable()) {
-                // 递归处理：子 Descriptor 中如果还有 describable 字段
-                innerVals.put(entry.getKey(), convertDescribableField((JSONObject) entry.getValue(), innerPt));
-            } else {
-//                JSONObject wrapped = new JSONObject();
-//                wrapped.put(KEY_primaryVal, entry.getValue());
-
-
-                innerVals.put(entry.getKey(),  convertPrimaryProperty(entry.getKey(),innerPt,entry.getValue()));
-            }
+            innerVals.put(entry.getKey(),
+                    convertFieldValue(entry.getKey(), entry.getValue(), innerPt));
         }
         descVal.put(AttrValMap.PLUGIN_EXTENSION_VALS, innerVals);
 

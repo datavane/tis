@@ -50,7 +50,8 @@ import java.util.stream.Collectors;
  * @date 2026/4/18
  */
 
-public abstract class OntologyProperty implements Describable<OntologyProperty>, IdentityName, IMultiElement {
+public abstract class OntologyProperty implements Describable<OntologyProperty>, IdentityName, IMultiElement,
+        OntologyType.OntologyTypeGetter {
 
     public static final String KEY_ONTOLOGY_PROP = "ontology-property";
     public static final String FIELD_NULLABLE = "nullable";

@@ -288,6 +288,7 @@ public class TIS {
     public void refreshExtensions() throws ExtensionRefreshException {
 
 
+
         List<ExtensionFinder> finders = ClassicPluginStrategy.finders; // getExtensionList(ExtensionFinder.class);
 //        for (ExtensionFinder ef : finders) {
 //            if (!ef.isRefreshable()) {

@@ -1192,6 +1192,10 @@ public abstract class Descriptor<T extends Describable> implements Saveable, ISe
             IControlMsgHandler msgHandler, Context context, PropertyType attrDesc,
             JSONObject valJ, Function<AttrValMap, Boolean> childValidator) {
         JSONObject desc = valJ.getJSONObject(KEY_DESC_VAL);
+        if (desc == null) {
+            throw new IllegalStateException("prop " + KEY_DESC_VAL
+                    + " can not be null,host json：" + JsonUtil.toString(valJ, true));
+        }
         JSONObject mulit = desc.getJSONObject(AttrValMap.PLUGIN_EXTENSION_VALS);
         JSONArray childItems = new JSONArray();
         for (Map.Entry<String, Object> entry : mulit.entrySet()) {
@@ -1631,6 +1635,13 @@ public abstract class Descriptor<T extends Describable> implements Saveable, ISe
                 attrDesc.setVal(describable, propValRewrite.rewrite(attrDesc, vals.getInstance()));
             } else {
                 if (attrDesc.formField.type() == FormFieldType.MULTI_DESCRIBLE_PLUGIN) {
+                    if (valJ.isEmpty()) {
+                        // 字段缺席（LLM structured output 只会给出有值字段，缺省即「0 行」语义）：
+                        // 交还字段初始化器 / Java 默认值，不往下走——下面 getSelectedMultiNestDescriblePlugin
+                        // 对 descVal 缺失是抛错口径（那是「给了值但形态错」的信号），两者必须区分。
+                        // 必填字段已在上面 valJ == null 时拦下，能走到这里的都是非必填。
+                        continue fieldCreate;
+                    }
                     List<Describable> nestPlugins = this.getSelectedMultiNestDescriblePlugin(pluginContext, context,
                             attrDesc, valJ, (valMap) -> /* 不校验*/ true);
                     if (!attrDesc.isCollectionType()) {
