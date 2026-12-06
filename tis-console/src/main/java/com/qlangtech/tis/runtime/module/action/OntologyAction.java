@@ -34,6 +34,7 @@ import com.qlangtech.tis.plugin.datax.transformer.UDFDesc;
 import com.qlangtech.tis.plugin.ontology.Ontology;
 import com.qlangtech.tis.plugin.ontology.OntologyDomain;
 import com.qlangtech.tis.plugin.ontology.OntologyDomainManipulate;
+import com.qlangtech.tis.plugin.ontology.OntologyFunction;
 import com.qlangtech.tis.plugin.ontology.OntologyGlossary;
 import com.qlangtech.tis.plugin.ontology.OntologyLinker;
 import com.qlangtech.tis.plugin.ontology.OntologyObjectType;
@@ -308,6 +309,21 @@ public class OntologyAction extends BasicModule {
       actionTypesArray.add(obj);
     }
     result.put("actionTypes", actionTypesArray);
+
+    /**
+     * Function 相关
+     */
+    List<OntologyFunction> functions = Ontology.loadAllFunctions(ontologyName);
+    JSONArray functionArray = new JSONArray();
+    for (OntologyFunction function : functions) {
+      JSONObject obj = new JSONObject();
+      obj.put("name", function.getName());
+      obj.put("displayName", function.getDisplayName());
+      obj.put(KEY_DESCRIPTION, function.getDescription());
+      obj.put(Ontology.KEY_CREATE_TIME, function.getCreate());
+      functionArray.add(obj);
+    }
+    result.put("functions", functionArray);
 
     this.setBizResult(context, result);
   }
