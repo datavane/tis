@@ -165,6 +165,11 @@ public class HttpCallbackAlertChannel extends AlertChannel {
                 HttpCallbackAlertChannel.class, "httpcallback-alert-template.vm");
     }
 
+    @Override
+    public EndType getEndType() {
+        return EndType.Http;
+    }
+
     @TISExtension
     public static class DefaultDescriptor extends AlertChannelDescDesc<HttpCallbackAlertChannel> {
 

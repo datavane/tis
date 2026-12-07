@@ -164,6 +164,11 @@ public class EmailAlertChannel extends AlertChannel {
                 EmailAlertChannel.class, "email-alert-template.vm");
     }
 
+    @Override
+    public EndType getEndType() {
+        return EndType.Email;
+    }
+
     @TISExtension
     public static class DefaultDescriptor extends AlertChannelDescDesc<EmailAlertChannel> {
 

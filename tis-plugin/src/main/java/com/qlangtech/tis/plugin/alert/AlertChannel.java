@@ -53,8 +53,20 @@ import java.util.Set;
  * @author 百岁 (baisui@qlangtech.com)
  * @date 2025/11/16
  */
-public abstract class AlertChannel extends ParamsConfig {
+public abstract class AlertChannel extends ParamsConfig implements IEndTypeGetter {
     public static final String KEY_CATEGORY = "AlertChannel";
+    /**
+     * 渠道描述符 displayName 后缀，拼装规则 {@code EndType + 常量}（如 DingTalk_Chan），
+     * 见 {@link AlertChannelDescDesc#getDisplayName()}。
+     * 下游（如 tis-ontology-plugin 的 ImNotifyChannel）须以此静态拼装候选入口 displayName，
+     * 不可依赖运行期描述符枚举——渠道实现插件未安装时枚举结果为空。
+     */
+    public static final String KEY_DP_CHAN = "_Chan";
+    /**
+     * 免模板变体渠道描述符 displayName 后缀（{@code EndType + 常量}，如 DingTalk_Chan_WithoutTpl），
+     * 见各 {@code AlertChannelWithoutMsgTpl} 实现（模板内置、对用户不可配置）。
+     */
+    public static final String KEY_DP_CHAN_WITHOUT_TPL = KEY_DP_CHAN + "_WithoutTpl";
     private static final Logger logger = LoggerFactory.getLogger(AlertChannel.class);
     @FormField(identity = true, type = FormFieldType.INPUTTEXT, ordinal = 0, validate = {Validator.require, Validator.identity})
     public String name;
@@ -68,6 +80,18 @@ public abstract class AlertChannel extends ParamsConfig {
             throw new IllegalArgumentException("param alertChannelName can not be empty");
         }
         return ParamsConfig.getItems(KEY_CATEGORY, Optional.empty(), (p) -> alertChannelNames.contains(p.identityValue()));
+    }
+
+    /**
+     * 该实例是否为「免模板变体」渠道（描述符 displayName 以 {@link #KEY_DP_CHAN_WITHOUT_TPL} 结尾）。
+     *
+     * <p>免模板变体专供 ImNotifyChannel 这类不关心模板内容的内置场景选用，
+     * 通用告警渠道候选（如增量同步监控 AddMonitorForEvents）须将其排除。</p>
+     *
+     * @return 是否免模板变体
+     */
+    public boolean isWithoutTplVariant() {
+        return StringUtils.endsWith( this.getDescriptor().getDisplayName(),KEY_DP_CHAN_WITHOUT_TPL);// .endsWith();
     }
 
     @Override
@@ -89,6 +113,15 @@ public abstract class AlertChannel extends ParamsConfig {
      * @param alertTemplate 报警数据模型
      */
     public abstract void send(AlertTemplate alertTemplate);
+
+    /**
+     * 实例级渠道类型（与 {@link AlertChannelDescDesc#getEndType()} 描述符级类型对应），
+     * 供下游按渠道类型过滤候选，如 ImNotifyChannel 仅候选即时消息类渠道
+     *
+     * @return 渠道类型
+     */
+    @Override
+    public abstract EndType getEndType();
 
     protected void sendHttpRequest(String urlString, List<HttpUtils.PostParam> postParams) {
         this.sendHttpRequest(urlString, postParams, Collections.emptyList());
@@ -235,8 +268,8 @@ public abstract class AlertChannel extends ParamsConfig {
         protected abstract String verifySuccessMessage(T alertChannel);
 
         @Override
-        public final String getDisplayName() {
-            return String.valueOf(this.getEndType()) + "_Chan";
+        public String getDisplayName() {
+            return String.valueOf(this.getEndType()) + KEY_DP_CHAN;
         }
     }
 }
