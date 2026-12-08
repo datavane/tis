@@ -383,12 +383,16 @@ public class PluginExtraProps extends HashMap<String, PluginExtraProps.Props> {
 
 
     public Props getProp(String key) {
-        Props props = this.get(key);
-        if (props == null) {
-            return null;
-        } else {
-            return props;
-        }
+
+        PluginExtraProps.Props props
+                = this.computeIfAbsent(key, (_key) -> new PluginExtraProps.Props(new JSONObject()));
+        return props;
+//        Props props = this.get(key);
+//        if (props == null) {
+//            return null;
+//        } else {
+//            return props;
+//        }
 
     }
 

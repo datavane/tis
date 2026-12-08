@@ -100,6 +100,12 @@ public class RootFormProperties extends PluginFormProperties {
                 pt = entry.getValue();
                 o = pt.getFrontendOutput(instance);
                 if (o == null) {
+                    // MULTI_DESCRIBLE_PLUGIN 字段合法「0 行」语义：值 null 也必须把键物化成空数组下发，
+                    // 保证回显线格式完整——否则前端表单模型没有该键，提交时整个字段缺席，
+                    // 校验侧只能靠空值兜底（见 Descriptor#isValid 中 MULTI_DESCRIBLE_PLUGIN 分支的空短路守卫）。
+                    if (pt.typeIdentity() == FormFieldType.MULTI_DESCRIBLE_PLUGIN.getIdentity()) {
+                        vals.put(entry.getKey(), new JSONArray());
+                    }
                     continue;
                 }
 

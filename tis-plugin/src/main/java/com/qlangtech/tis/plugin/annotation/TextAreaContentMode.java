@@ -41,11 +41,13 @@ public enum TextAreaContentMode implements DescriptorUseableShortComment {
     , Json("application/ld+json", "JSON 格式，适用于结构化数据")//
     , Xml("application/xml", "XML 格式，适用于标记语言数据")//
     , Yaml("text/yaml", "YAML 格式，适用于配置类数据")//
-    , markdown("text/markdown", "Markdown 格式，适用于富文本描述");
+    , markdown("text/markdown", "Markdown 格式，适用于富文本描述")//
+    , Groovy("text/x-groovy", "Groovy 脚本，适用于函数实现代码");
 
-    public void setStyle(JSONObject fieldJson) {
+    public void setStyle(JSONObject fieldJson, Integer rows) {
         fieldJson.put("mode", this.codeMirrorToken);
         fieldJson.put("style", "codemirror");
+        fieldJson.put("rows", Objects.requireNonNull(rows, "rows can not be null"));
     }
 
     public final String codeMirrorToken;

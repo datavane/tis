@@ -458,10 +458,10 @@ public abstract class Descriptor<T extends Describable> implements Saveable, ISe
         if (plugin instanceof IManipulateStatus status) {
             // IManipulateStatus status = (IManipulateStatus) plugin;
             eprops.put("stateSummary", status.manipulateStatusSummary());
-            Optional<PayloadLink> managerPath = status.manipulateManagerPath();
-            managerPath.ifPresent((path) -> {
-                eprops.put("manager", path);
-            });
+            List<PayloadLink> managerPaths = status.manipulateManagerPath();
+            if (!managerPaths.isEmpty()) {
+                eprops.put("managers", managerPaths);
+            }
         }
         return eprops;
     }
@@ -1055,35 +1055,41 @@ public abstract class Descriptor<T extends Describable> implements Saveable, ISe
 
                     List<? extends Describable> nextPlugins = Collections.emptyList();
                     //pushFieldStack(context, attr, 0);
-                    try {
-                        final AtomicInteger index = new AtomicInteger();
-                        nextPlugins = getSelectedMultiNestDescriblePlugin(msgHandler,
-                                context
-                                , attrDesc, valJ, (valMap) -> {
+                    if (!valJ.isEmpty()) {
+                        // 键缺席/空值（valJ==null 已在上面统一兜底成空 JSONObject）= 合法「0 行」语义：
+                        // 与 buildPluginInstance 中同型守卫同口径短路，不进 getSelectedMultiNestDescriblePlugin
+                        // ——该方法对 descVal 缺失是抛错口径（「给了值但形态错」的信号），两者必须区分。
+                        // 短路后 nextPlugins 保持空列表，下方 isInputRequired() 检查原样兜住必填场景。
+                        try {
+                            final AtomicInteger index = new AtomicInteger();
+                            nextPlugins = getSelectedMultiNestDescriblePlugin(msgHandler,
+                                    context
+                                    , attrDesc, valJ, (valMap) -> {
 
-                                    try {
-                                        BasicDelegateMsgHandler msgHandle = new BasicDelegateMsgHandler(msgHandler) {
-                                            @Override
-                                            public void addFieldError(Context context, String fieldName, String msg,
-                                                                      Object... params) {
-                                                super.addFieldError(context
-                                                        , IFieldErrorHandler.joinField(attr,
-                                                                Collections.singletonList(index.get()), fieldName)
-                                                        , msg, params);
-                                            }
-                                        };
+                                        try {
+                                            BasicDelegateMsgHandler msgHandle = new BasicDelegateMsgHandler(msgHandler) {
+                                                @Override
+                                                public void addFieldError(Context context, String fieldName, String msg,
+                                                                          Object... params) {
+                                                    super.addFieldError(context
+                                                            , IFieldErrorHandler.joinField(attr,
+                                                                    Collections.singletonList(index.get()), fieldName)
+                                                            , msg, params);
+                                                }
+                                            };
 
-                                        return valMap.validate(msgHandle, context, validateType, parentFormVals).isValid();
-                                    } finally {
-                                        index.incrementAndGet();
-                                    }
-                                });
+                                            return valMap.validate(msgHandle, context, validateType, parentFormVals).isValid();
+                                        } finally {
+                                            index.incrementAndGet();
+                                        }
+                                    });
 
-                        if (context.hasErrors()) {
-                            return false;
+                            if (context.hasErrors()) {
+                                return false;
+                            }
+                        } finally {
+                            //  popFieldStack(context);
                         }
-                    } finally {
-                        //  popFieldStack(context);
                     }
 
                     if (attrDesc.isInputRequired() && nextPlugins.size() < 1) {
@@ -1193,8 +1199,8 @@ public abstract class Descriptor<T extends Describable> implements Saveable, ISe
             JSONObject valJ, Function<AttrValMap, Boolean> childValidator) {
         JSONObject desc = valJ.getJSONObject(KEY_DESC_VAL);
         if (desc == null) {
-            throw new IllegalStateException("prop " + KEY_DESC_VAL
-                    + " can not be null,host json：" + JsonUtil.toString(valJ, true));
+            throw new IllegalStateException("prop:" + KEY_DESC_VAL + ",attr:" + attrDesc.propertyName()
+                    + ",can not be null,host json：" + JsonUtil.toString(valJ, true));
         }
         JSONObject mulit = desc.getJSONObject(AttrValMap.PLUGIN_EXTENSION_VALS);
         JSONArray childItems = new JSONArray();

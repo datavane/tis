@@ -40,6 +40,7 @@ import java.util.stream.Collectors;
  * @author 百岁（baisui@qlangtech.com）
  * @date 2020/04/13
  */
+@SuppressWarnings("all")
 public enum Validator implements InputValueValidator, DescriptorUseableShortComment {
 
     require("必填，不能为空白", new ValidateRule(false, null, ValidatorCommons.MSG_EMPTY_INPUT_ERROR) {

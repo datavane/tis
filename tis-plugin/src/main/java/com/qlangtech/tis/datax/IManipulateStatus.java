@@ -21,7 +21,6 @@ package com.qlangtech.tis.datax;
 import com.qlangtech.tis.lang.PayloadLink;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  *
@@ -31,8 +30,8 @@ import java.util.Optional;
 public interface IManipulateStatus {
     public ManipulateStateSummary manipulateStatusSummary();
 
-    public default Optional<PayloadLink> manipulateManagerPath() {
-        return Optional.empty();
+    public default List<PayloadLink> manipulateManagerPath() {
+        return List.of();
     }
 
     public static ManipulateState create(String message) {

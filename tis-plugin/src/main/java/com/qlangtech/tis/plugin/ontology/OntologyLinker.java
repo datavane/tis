@@ -57,6 +57,22 @@ public abstract class OntologyLinker extends Ontology implements IdentityName, M
     @FormField(identity = true, ordinal = 0, validate = {Validator.require})
     public String useless;
 
+    /**
+     * 创建期固化的 identity，首次落盘时写入（创建路径在 {@link #manipuldateProcess}、
+     * 修改路径在 {@link #beforeSavedHook}），此后不再变化。
+     *
+     * <p>背景：派生名 {@code left_join_right}（{@link LinkResources#getLinkIdentityName()}）
+     * 会随 left/right 配置的编辑而漂移，而落盘文件名是创建时固化的 store key——曾导致用户
+     * 置换 left/right 后 identity 隐式改名，所有按名加载路径（下拉候选
+     * {@code LinkActionType.getLinkTypeOpts}、{@link #load}、Action 的 {@code linkTypeReference}）
+     * 都按漂移后的新名字找文件，最终在 {@code BaiscAssistStoreGetter.load} 的
+     * {@code requireNonNull(getPlugin())} 处 NPE 断链。
+     *
+     * <p>存量实例该字段为空：{@link #identityValue()} 回退走派生名，行为与历史版本一致；
+     * 首次修改保存时即被固化，之后 left/right 再怎么改 identity 都不漂移。
+     */
+    private String identityName;
+
     public static OntologyLinker load(String ontologyName, String linkerIdName) {
         if (StringUtils.isEmpty(ontologyName)) {
             throw new IllegalArgumentException("param ontologyName can not be null");
@@ -124,12 +140,43 @@ public abstract class OntologyLinker extends Ontology implements IdentityName, M
 
     @Override
     public String identityValue() {
+        // 固化值优先；存量实例（identityName 为空）回退派生名，行为与历史版本一致
+        if (StringUtils.isNotBlank(this.identityName)) {
+            return this.identityName;
+        }
         for (OneStepOfMultiSteps step : getMultiStepsSavedItems()) {
             if (step instanceof LinkResources linkResources) {
                 return linkResources.getLinkIdentityName().identityValue();
             }
         }
         throw new IllegalStateException("have not find any LinkResources");
+    }
+
+    /**
+     * 首次落盘时固化 identity（幂等：已固化则 no-op）。
+     *
+     * <p>固化值取「本次保存的 store key」而非派生名：创建路径两者相等；修改路径
+     * store key 是老文件名——即使本次保存改变了 left/right，也不会把 identity
+     * 固化成漂移后的新名，保证 identity 恒与落盘文件名对齐。
+     */
+    private void freezeIdentityName(String storeKey) {
+        if (StringUtils.isBlank(this.identityName) && StringUtils.isNotBlank(storeKey)) {
+            this.identityName = storeKey;
+        }
+    }
+
+    @Override
+    protected void beforeSavedHook(IPluginContext pluginContext, Optional<Context> context) {
+        if (context == null || !context.isPresent()) {
+            // 取不到请求上下文（如单测直调）则不固化，identityValue 继续回退派生名，
+            // 下次真实落盘时再固化
+            return;
+        }
+        UploadPluginMeta reqMeta = UploadPluginMeta.createPluginMeta(context.get(), false);
+        if (reqMeta == null) {
+            return;
+        }
+        freezeIdentityName(reqMeta.getExtraParam(IdentityName.PLUGIN_IDENTITY_NAME));
     }
 
     @Override
@@ -146,6 +193,9 @@ public abstract class OntologyLinker extends Ontology implements IdentityName, M
     @Override
     public void manipuldateProcess(IPluginContext pluginContext, UploadPluginMeta pluginMeta,
                                    Optional<Context> context) {
+        // 创建路径：此时 identityValue() 即派生名，与下方写入的 store key 同源，先固化——
+        // 此后 left/right 再怎么编辑，identity（连同落盘文件名）都不漂移
+        freezeIdentityName(this.identityValue());
         // 进行持久化
         IPluginStore<OntologyLinker> valTypeStore =
                 OntologyEnum.Linker.getPluginStore(

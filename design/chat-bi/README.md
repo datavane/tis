@@ -14,6 +14,7 @@
 | 04 | [04-nl-to-sql.md](./04-nl-to-sql.md) | NL→SQL 生成、Doris 方言、校验闭环 | 阶段四 |
 | 05 | [05-falcon-test-plan.md](./05-falcon-test-plan.md) | 基于 Falcon 数据集的测试方案与回归体系 | 阶段五 |
 | 06 | [06-neo4j-ontology-sync.md](./06-neo4j-ontology-sync.md) | 本体同步到 Neo4j 图数据库（图模型、Embedding、HNSW 向量索引、同步服务） | 阶段一附属 |
+| 07 | [07-auto-ontology-vs-tis-chatbi.md](./07-auto-ontology-vs-tis-chatbi.md) | NVIDIA auto-ontology 开源项目与 TIS ChatBI 对比分析（定位、检索、语义层、自动建模、借鉴建议） | 调研 |
 
 ## 阅读顺序建议
 

@@ -24,6 +24,8 @@ import com.qlangtech.tis.TIS;
 import com.qlangtech.tis.extension.Describable;
 import com.qlangtech.tis.extension.Descriptor;
 import com.qlangtech.tis.extension.DescriptorUseableShortComment;
+import com.qlangtech.tis.extension.MultiStepsSupportHost;
+import com.qlangtech.tis.extension.OneStepOfMultiSteps;
 import com.qlangtech.tis.extension.TISExtension;
 import com.qlangtech.tis.extension.impl.XmlFile;
 import com.qlangtech.tis.extension.util.PluginExtraProps;
@@ -45,6 +47,10 @@ import org.apache.commons.lang.StringUtils;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Array;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -491,6 +497,73 @@ public abstract class Ontology implements Describable<Ontology>, IdentityName, I
     @Override
     public final void beforeSaved(IPluginContext pluginContext, Optional<Context> context) {
         this.create = System.currentTimeMillis();
+        // 保存前子类钩子先于级联执行（如 OntologyLinker 在首次落盘时固化 identity）
+        this.beforeSavedHook(pluginContext, context);
+        // KeyedPluginStore.setPlugins 只对顶层 plugin 实例回调 beforeSaved，嵌套在多步 step
+        // 内部的子插件（如 ObjectTypeProfile.binding）永远收不到该回调 —— 在此对
+        // MultiStepsSupportHost 的每个 step 做一层浅扫级联，让嵌套插件的保存前断言真正通电。
+        if (this instanceof MultiStepsSupportHost host) {
+            OneStepOfMultiSteps[] steps = host.getMultiStepsSavedItems();
+            if (steps != null) {
+                for (OneStepOfMultiSteps step : steps) {
+                    cascadeBeforeSaved(step, pluginContext, context);
+                }
+            }
+        }
+    }
+
+    /**
+     * 保存前子类钩子。{@link #beforeSaved} 是 final 的模板方法（锁定 create 时间戳与
+     * steps 级联这两项职责不被子类绕过），子类需要在保存前插入自身逻辑时覆盖此方法。
+     */
+    protected void beforeSavedHook(IPluginContext pluginContext, Optional<Context> context) {
+
+    }
+
+    /**
+     * 对 {@code node} 自身及其<b>一层</b>实例字段（含 {@link Collection} 与数组元素）级联
+     * {@link IPluginStore.BeforePluginSaved#beforeSaved}。
+     *
+     * <p>刻意不递归：再往深走就要面对引用环，而且现有 step 的子插件（如
+     * {@code ObjectTypeProfile.binding}）都停在第一层；一层浅扫已覆盖全部真实场景。
+     */
+    private static void cascadeBeforeSaved(Object node, IPluginContext pluginContext, Optional<Context> context) {
+        if (node == null) {
+            return;
+        }
+        if (node instanceof IPluginStore.BeforePluginSaved saved) {
+            saved.beforeSaved(pluginContext, context);
+        }
+        for (Field field : node.getClass().getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) {
+                continue;
+            }
+            Object fieldVal;
+            try {
+                field.setAccessible(true);
+                fieldVal = field.get(node);
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException("cascade beforeSaved visit field:" + field
+                        + " of:" + node.getClass().getName() + " failed", e);
+            }
+            if (fieldVal instanceof IPluginStore.BeforePluginSaved saved) {
+                saved.beforeSaved(pluginContext, context);
+            } else if (fieldVal instanceof Collection<?> fieldVals) {
+                for (Object item : fieldVals) {
+                    if (item instanceof IPluginStore.BeforePluginSaved itemSaved) {
+                        itemSaved.beforeSaved(pluginContext, context);
+                    }
+                }
+            } else if (fieldVal != null && fieldVal.getClass().isArray()) {
+                int length = Array.getLength(fieldVal);
+                for (int i = 0; i < length; i++) {
+                    Object item = Array.get(fieldVal, i);
+                    if (item instanceof IPluginStore.BeforePluginSaved itemSaved) {
+                        itemSaved.beforeSaved(pluginContext, context);
+                    }
+                }
+            }
+        }
     }
 
     public long getCreate() {
