@@ -153,6 +153,12 @@ public interface SSERunnable extends Runnable, IJobFeedback {
         AI_AGNET_DONE("ai_agent_done"),
         LLM_ONTOLOGY_REFER_RECORD("llm_ontology_refer_record"),
         /**
+         * Workshop AI 生成向导（step-22）Step3 预览：逐实例草稿条目实时上屏
+         * （载荷 = {@code WorkshopDraftItem#toJson()}）。
+         * LLM_ONTOLOGY_REFER_RECORD 语义被本体推理占用，不复用。
+         */
+        LLM_WORKSHOP_DRAFT_RECORD("llm_workshop_draft_record"),
+        /**
          * ChatBI 流水线每一步的执行记录（retrieve/prompt/llm/validate/execute/error）
          */
         LLM_CHAT_BI_STEP_RECORD("llm_chat_bi_step_record");

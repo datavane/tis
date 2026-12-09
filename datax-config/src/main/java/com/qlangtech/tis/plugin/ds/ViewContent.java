@@ -71,6 +71,17 @@ public enum ViewContent {
      */
     RoutingParamRows("routingParamRows", false),
 
+    /**
+     * Workshop AI 生成向导（step-22）的 Step3 草稿预览行
+     * （{@code WorkshopAIGeneratePreviewStep.draftItems}）。
+     *
+     * <p>每行是一个生成草稿实例（变量 / Action / widget），带勾选否决态与依赖引用
+     * 载荷，无列类型元数据概念，故 {@code colTypeMetasAware = false}。
+     *
+     * @see com.qlangtech.tis.plugin.ontology.workshop.ai.WorkshopDraftItemCreatorFactory
+     */
+    WorkshopDraftPreview("workshopDraftPreview", false),
+
     Unknow("unknow", false);
 
     private String token;
