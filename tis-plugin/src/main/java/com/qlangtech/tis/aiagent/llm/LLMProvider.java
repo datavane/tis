@@ -163,22 +163,21 @@ public abstract class LLMProvider extends ParamsConfig {
 
 
     public static PluginExtraProps.FieldRefConfig getExistProviders() {
-        IPluginContext context = IPluginContext.getThreadLocalInstance();
-        PluginExtraProps.FieldRefCreator creator = new PluginExtraProps.FieldRefCreator();
-        //        "creator": {
-        //            "label": "配置",
-        //                    "plugin": "com.qlangtech.tis.aiagent.llm.LLMProvider.useable()"
-        //        }
-        creator.setLabel("配置");
-        java.util.function.Supplier<List<? extends IdentityName>> selectableOpts =
-                () -> loadAllProvidersBindWithUser(context);
-        List<PluginExtraProps.CandidatePlugin> candidate = useable();
-        for (PluginExtraProps.CandidatePlugin c : candidate) {
-            creator.addCandidatePlugin(c);
-        }
-        creator.setAssistType(PluginExtraProps.RouterAssistType.paramCfg);
-        //  PluginExtraProps.Props.createFieldRefCreateor();
-        return new PluginExtraProps.FieldRefConfig(creator, selectableOpts);
+        // ⚠️ 全惰性：本方法会在 @TISExtension 描述符构造期（插件扫描期 / 单测直接
+        // new descriptor、无请求上下文的线程）被调用 —— ThreadLocal 获取、useable()
+        // 描述符扫描都必须推迟到表单元数据/选项真正下发时（FieldRefConfig.lazy 的
+        // javadoc 即为此场景）。selectableOpts 在取值时现取 ThreadLocal，不做构造期捕获。
+        return PluginExtraProps.FieldRefConfig.lazy(
+                () -> {
+                    PluginExtraProps.FieldRefCreator creator = new PluginExtraProps.FieldRefCreator();
+                    creator.setLabel("配置");
+                    for (PluginExtraProps.CandidatePlugin c : useable()) {
+                        creator.addCandidatePlugin(c);
+                    }
+                    creator.setAssistType(PluginExtraProps.RouterAssistType.paramCfg);
+                    return creator;
+                },
+                () -> loadAllProvidersBindWithUser(IPluginContext.getThreadLocalInstance()));
     }
 
 
