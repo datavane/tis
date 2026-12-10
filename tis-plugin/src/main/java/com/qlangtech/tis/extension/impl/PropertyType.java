@@ -930,7 +930,7 @@ public class PropertyType implements IPropertyType {
         return d;
     }
 
-    private Function<List<? extends Descriptor>, List<? extends Descriptor>> subDescFilter;
+    private volatile Function<List<? extends Descriptor>, List<? extends Descriptor>> subDescFilter;
 
     @JSONField(serialize = false)
     public List<? extends Descriptor> getApplicableDescriptors() {
@@ -943,8 +943,15 @@ public class PropertyType implements IPropertyType {
     //@JSONField(serialize = false)
     public List<? extends Descriptor> applicableDescriptors(boolean filterByPropertyScript) {
 
+        // 不走脚本过滤的调用方（如 FlatJsonToTisConverter 按 impl/displayName 全量匹配）直接返回全量候选：
+        // 既保证匹配不受 subDescEnumFilter 干扰，也避免污染下方 subDescFilter 的懒初始化缓存
+        // （否则先到先得的 identity 兜底/groovy filter 会固化，另一条路径的语义永久丢失）
+        if (!filterByPropertyScript) {
+            return TIS.get().getDescriptorList(extendpointClass());
+        }
+
         JSONObject eprops = null;
-        if (filterByPropertyScript && subDescFilter == null && (eprops = this.getExtraProps()) != null) {
+        if (subDescFilter == null && (eprops = this.getExtraProps()) != null) {
             String subDescEnumFilter = eprops.getString(PluginExtraProps.KEY_ENUM_FILTER);
             if (StringUtils.isNotEmpty(subDescEnumFilter)) {
                 final Class fieldClazz = this.ownerClazz;
