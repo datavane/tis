@@ -54,7 +54,11 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -387,12 +391,12 @@ public class PluginExtraProps extends HashMap<String, PluginExtraProps.Props> {
         PluginExtraProps.Props props
                 = this.computeIfAbsent(key, (_key) -> new PluginExtraProps.Props(new JSONObject()));
         return props;
-//        Props props = this.get(key);
-//        if (props == null) {
-//            return null;
-//        } else {
-//            return props;
-//        }
+        //        Props props = this.get(key);
+        //        if (props == null) {
+        //            return null;
+        //        } else {
+        //            return props;
+        //        }
 
     }
 
@@ -782,6 +786,10 @@ public class PluginExtraProps extends HashMap<String, PluginExtraProps.Props> {
         public static final String KEY_VALIDATOR = "validators";
         public static final String KEY_VIEW_TYPE = "viewtype";
         public static final String KEY_ASYNC_HELP = "asyncHelp";
+        /**
+         * {@link #setDescFilter} 约定的过滤方法名，宿主类上必须存在同名的 public static 方法
+         */
+        private static final String KEY_DESC_FILTER_METHOD = "descFilter";
         private final JSONObject props;
         private MarkdownHelperContent asynHelp;
 
@@ -791,6 +799,194 @@ public class PluginExtraProps extends HashMap<String, PluginExtraProps.Props> {
             this.props = props;
         }
 
+        /**
+         * 为本字段注入嵌套 Describable 候选过滤脚本（{@link #KEY_ENUM_FILTER} /
+         * {@code subDescEnumFilter}），消费方 {@code PropertyType.applicableDescriptors(boolean)}
+         * 在表单元数据构建期编译执行。
+         *
+         * <p>调用约定：{@code host} 上必须存在名为 {@code descFilter} 的 public static 方法
+         * （反射校验，且校验实参/形参对齐），{@code param} 依次作为额外实参编进 Groovy 脚本
+         * （{@code .class} 字面量或枚举常量字面量）。
+         * 生成的脚本形如：
+         * <pre>
+         * return com.qlangtech.tis.plugin.xxx.HostClass.descFilter(desc, com.xxx.FooDesc.class, com.xxx.BarDesc.class);
+         * </pre>
+         * 其中 {@code desc} 是 Groovy 模板注入的候选 descriptor 列表形参（固定名）。
+         *
+         * @param host  descFilter 静态方法所在类（FQCN 会写进脚本）
+         * @param param 传给 descFilter 的附加实参：{@link Class} 字面量或枚举常量
+         * @return this（链式调用，典型用法 {@code getProp(key).setDescFilter(...)}）
+         */
+        public Props setDescFilter(Class<?> host, Object... param) {
+            return setDescFilter(host, KEY_DESC_FILTER_METHOD, param);
+        }
+
+        /**
+         * {@link #setDescFilter(Class, Object...)} 的显式过滤方法名变体：过滤方法名
+         * 不叫 {@code descFilter}（如 {@code VariableDefinitionConfig#applicableDefinitions}）
+         * 时使用。其余约定与默认形态完全一致。
+         *
+         * @param host       过滤静态方法所在类（FQCN 会写进脚本）
+         * @param methodName 过滤方法名（public static）
+         * @param param      传给过滤方法的附加实参：{@link Class} 字面量或枚举常量
+         */
+        public Props setDescFilter(Class<?> host, String methodName, Object... param) {
+            // 反射校验：过滤方法名固定，不存在或实参形参对不上直接抛异常（fail-fast，不等到表单渲染期）
+            List<Method> candidates = Arrays.stream(host.getMethods()) //
+                    .filter((m) -> methodName.equals(m.getName()) && Modifier.isStatic(m.getModifiers())) //
+                    .collect(Collectors.toList());
+            if (candidates.isEmpty()) {
+                throw new IllegalStateException("host class:" + host.getName() //
+                        + " has no public static method named '" + methodName //
+                        + "', pls define it first");
+            }
+
+            // 实参→脚本字面量：Class → FQCN.class；枚举常量 → EnumClass.CONSTANT；其余不支持
+            List<String> literals = new ArrayList<>(param.length);
+            for (Object p : param) {
+                literals.add(toScriptLiteral(p));
+            }
+
+            // 参数对齐校验：desc 恒为第 0 形参（候选列表，Groovy 模板注入），其余形参按序吃实参；
+            // 全都不匹配即抛
+            matchDescFilterMethod(host, methodName, param, candidates);
+
+            // 生成脚本：return <hostFQCN>.<methodName>(desc, <param1>...);
+            StringBuilder script = new StringBuilder("return ").append(host.getName()) //
+                    .append(".").append(methodName).append("(desc") //
+                    .append(literals.stream().map((l) -> ", " + l).collect(Collectors.joining())) //
+                    .append(");");
+            this.props.put(PluginExtraProps.KEY_ENUM_FILTER, script.toString());
+            return this;
+        }
+
+        /**
+         * 在候选方法中找「实参能对上形参」的那个：第 0 形参是框架下发的候选列表
+         * {@code desc}（Groovy 模板注入），其余形参按序吃实参，varargs 形参按组件类型放宽。
+         * 无任何匹配即抛 {@link IllegalStateException}（fail-fast，不等到表单渲染期
+         * Groovy 执行才炸）。
+         */
+        private Method matchDescFilterMethod(Class<?> host, String methodName //
+                , Object[] args, List<Method> candidates) {
+
+            List<String> mismatchReasons = Lists.newArrayList();
+            for (Method m : candidates) {
+                Class<?>[] ptypes = m.getParameterTypes();
+                boolean isVarargs = m.isVarArgs();
+                int fixedCount = isVarargs ? ptypes.length - 1 : ptypes.length;
+
+                if (!isVarargs && args.length != (fixedCount - 1)) {
+                    mismatchReasons.add(m + " : expect " + (fixedCount - 1) + " args but got " + args.length);
+                    continue;
+                }
+                if (isVarargs && args.length < (fixedCount - 1)) {
+                    mismatchReasons.add(m + " : expect at least " + (fixedCount - 1) + " args but got " + args.length);
+                    continue;
+                }
+
+                boolean allMatch = true;
+                java.lang.reflect.Type[] genericPtypes = m.getGenericParameterTypes();
+                for (int i = 0; i < args.length; i++) {
+                    // 第 i 个实参对应第 i+1 个形参（第 0 个形参是候选列表 desc）；varargs 区间取组件类型
+                    int paramIdx = i + 1;
+                    boolean isVarargSlot = isVarargs && paramIdx >= (ptypes.length - 1);
+                    Class<?> ptype = isVarargSlot ? ptypes[ptypes.length - 1].getComponentType() : ptypes[paramIdx];
+                    java.lang.reflect.Type genericPtype = isVarargSlot //
+                            ? genericPtypes[ptypes.length - 1] : genericPtypes[paramIdx];
+                    Object arg = args[i];
+                    if (!isArgAssignable(ptype, genericPtype, arg)) {
+                        allMatch = false;
+                        mismatchReasons.add(m + " : arg[" + i + "] (" //
+                                + argLiteralOf(arg) //
+                                + ") can not assign to parameter type:" + ptype.getName());
+                        break;
+                    }
+                }
+                if (allMatch) {
+                    return m;
+                }
+            }
+            throw new IllegalStateException("no public static method '" + methodName + "' of host:" + host.getName() //
+                    + " matches given args(" + args.length + "):" //
+                    + Arrays.stream(args).map((a) -> a == null ? "null" : a.getClass().getName()) //
+                    .collect(Collectors.joining(", ")) //
+                    + " , mismatch details:" + String.join("; ", mismatchReasons));
+        }
+
+        /**
+         * 实参类型 → 形参类型的可赋值判定。
+         *
+         * <p>{@link Class} 字面量实参（要编进 Groovy 当 {@code X.class} 用的）的
+         * 「运行时类型」是它所代表的类本身而非 {@code java.lang.Class}，因此当形参的
+         * 泛型上界（如 varargs {@code Class<? extends Descriptor>}）存在且是
+         * {@code Class} 族时，按上界校验 {@code ((Class) arg)} 的赋值关系；
+         * 否则退回原始类型判定（枚举常量看其运行时类，其他对象看 {@code getClass()}）。
+         */
+        private static boolean isArgAssignable(Class<?> ptype, java.lang.reflect.Type genericType, Object arg) {
+            Objects.requireNonNull(arg, "descFilter param can not be null");
+            if (arg instanceof Class && ptype == Class.class) {
+                Class<?> argClazz = (Class<?>) arg;
+                Class<?> bound = resolveGenericBound(genericType);
+                return (bound != null) ? bound.isAssignableFrom(argClazz) : true;
+            }
+            Class<?> argType = (arg instanceof Class) ? (Class<?>) arg : arg.getClass();
+            return ptype.isAssignableFrom(argType);
+        }
+
+        /**
+         * 取泛型形参的上界实参类型：{@code Class<? extends Descriptor>} → {@code Descriptor}；
+         * 非参数化类型（含 varargs 数组壳）或无上界（{@code Class<?>}）返回 null。
+         */
+        private static Class<?> resolveGenericBound(java.lang.reflect.Type genericType) {
+            java.lang.reflect.Type t = genericType;
+            if (t instanceof java.lang.reflect.ParameterizedType pt) {
+                return null; // 形参本身已参数化（罕见），交给原始类型判定
+            }
+            if (t instanceof java.lang.reflect.GenericArrayType gat) {
+                t = gat.getGenericComponentType();
+            }
+            if (t instanceof java.lang.reflect.ParameterizedType pt2) {
+                java.lang.reflect.Type[] args = pt2.getActualTypeArguments();
+                for (java.lang.reflect.Type a : args) {
+                    if (a instanceof Class<?> bound && bound != Object.class) {
+                        return bound;
+                    }
+                }
+            }
+            return null;
+        }
+
+        /**
+         * 报错信息里的实参展示：Class 实参显示类名（与脚本字面量一致），
+         * 枚举常量显示 {@code EnumClass.CONSTANT}，其他显示运行时类名。
+         */
+        private static String argLiteralOf(Object arg) {
+            if (arg instanceof Class) {
+                return ((Class<?>) arg).getName();
+            }
+            if (arg instanceof Enum) {
+                Enum<?> e = (Enum<?>) arg;
+                return e.getDeclaringClass().getName() + "." + e.name();
+            }
+            return arg.getClass().getName();
+        }
+
+        /**
+         * 实参 → Groovy 脚本字面量：{@link Class} → {@code FQCN.class}；
+         * 枚举常量 → {@code EnumClass.CONSTANT}；其余类型编不出有意义的字面量，直接拒绝。
+         */
+        private static String toScriptLiteral(Object arg) {
+            Objects.requireNonNull(arg, "descFilter param can not be null");
+            if (arg instanceof Class) {
+                return ((Class<?>) arg).getName() + ".class";
+            }
+            if (arg instanceof Enum) {
+                Enum<?> e = (Enum<?>) arg;
+                return e.getDeclaringClass().getName() + "." + e.name();
+            }
+            throw new IllegalStateException("descFilter param type:" + arg.getClass().getName() //
+                    + " unsupported, only Class literal or Enum constant accepted");
+        }
 
         public static FieldRefCreator createFieldRefCreateor(JSONObject props) {
             FieldRefCreator createor = null;
@@ -945,6 +1141,7 @@ public class PluginExtraProps extends HashMap<String, PluginExtraProps.Props> {
                     creatorJ.put(Option.KEY_LABEL, c.getLabel());
                 }
                 creatorJ.put(KEY_ENABLE_MANAGE, c.isEnableManage());
+                creatorJ.put(KEY_PLUGIN, new com.alibaba.fastjson.JSONArray());
                 if (CollectionUtils.isNotEmpty(c.getCandidatePlugins())) {
                     creatorJ.put(KEY_PLUGIN, CandidatePlugin.serializeCandidatePlugins(c.getCandidatePlugins()));
                 }

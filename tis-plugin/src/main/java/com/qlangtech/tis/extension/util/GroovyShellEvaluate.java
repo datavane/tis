@@ -28,6 +28,7 @@ import java.util.function.Function;
  * @author 百岁（baisui@qlangtech.com）
  * @date 2021-02-06 13:27
  */
+@SuppressWarnings("all")
 public class GroovyShellEvaluate {
     static final boolean isInConsoleModule;
 
@@ -42,9 +43,9 @@ public class GroovyShellEvaluate {
     public static <T> T createParamizerScript(Class parentClazz, String className, String script) {
         try {
             String pkg = parentClazz.getPackage().getName();
-            GroovyShellUtil.loadMyClass(className, script);
-            Class<?> groovyClass = GroovyShellUtil.loadClass(pkg, className);
-            return (T) groovyClass.newInstance();
+            // loadMyClass 直接返回编译产物主类，无需再走 loadClass(pkg, className) 二次查缓存；
+            // 首参（源码单元名）传 FQCN，编译报错信息与实际类名对齐
+            return (T) GroovyShellUtil.loadMyClass(pkg + "." + className, script).newInstance();
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

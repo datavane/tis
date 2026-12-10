@@ -35,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * @author: 百岁（baisui@qlangtech.com）
  * @create: 2024-01-12 09:20
  **/
+@SuppressWarnings("all")
 public class GroovyShellUtil {
     public final static ThreadLocal<Descriptor> descriptorThreadLocal = new ThreadLocal<>();
     public final static ThreadLocal<Map<Class<? extends Descriptor>, Describable>> pluginThreadLocal
@@ -48,9 +49,9 @@ public class GroovyShellUtil {
     private static GroovyShell shell;
     private static LoadingCache<String, Script> scriptCache;
 
-    public static void loadMyClass(String className, String script) {
+    public static Class<?> loadMyClass(String className, String script) {
         try {
-            getGroovyLoader().loadMyClass(className, script);
+            return getGroovyLoader().loadMyClass(className, script);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -116,14 +117,6 @@ public class GroovyShellUtil {
             }
         }
         return loader;
-    }
-
-    public static Class<?> loadClass(String pkg, String className) {
-        try {
-            return getGroovyLoader().loadClass(pkg + "." + className);
-        } catch (ClassNotFoundException e) {
-            throw new RuntimeException(e);
-        }
     }
 
     public static <T extends Describable<T>> void setPlugin(T plugin) {

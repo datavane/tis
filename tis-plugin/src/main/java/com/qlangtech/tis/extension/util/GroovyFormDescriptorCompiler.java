@@ -58,11 +58,10 @@ public class GroovyFormDescriptorCompiler {
      * @return descriptor 实例
      */
     public static Descriptor<?> compile(String fqcn, String groovySource) {
-        // loadMyClass 的首参是源码单元名（与类路径无关），loadClass(pkg, className) 才拼 FQCN
-        String pkg = pkgOf(fqcn);
         String simpleName = fqcn.substring(fqcn.lastIndexOf('.') + 1);
-        GroovyShellUtil.loadMyClass(simpleName, groovySource);
-        Class<?> groovyClass = GroovyShellUtil.loadClass(pkg, simpleName);
+        // loadMyClass 直接返回编译产物主类（脚本内 package 声明即 fqcn），无需二次查缓存；
+        // 首参只是源码单元名，传 simpleName 即可
+        Class<?> groovyClass = GroovyShellUtil.loadMyClass(simpleName, groovySource);
         for (Class<?> nested : groovyClass.getDeclaredClasses()) {
             if (Descriptor.class.isAssignableFrom(nested)) {
                 try {

@@ -39,18 +39,28 @@ public final class CustomerGroovyClassLoader extends GroovyClassLoader {
         );
     }
 
+    /**
+     * 编译脚本并将产物逐个写入类缓存，返回本源码单元的主类（外层类）——
+     * 调用方无需再走 {@code loadClass(pkg, className)} 二次查缓存。
+     *
+     * <p>主类判定：编译产物按模块声明序生成，外层类最先；嵌套/合成类名必含 {@code $}，
+     * 故取第一个不含 {@code $} 的类，兜底取首个产物。
+     */
     @SuppressWarnings("all")
-    public void loadMyClass(String name, String script) throws Exception {
+    public Class<?> loadMyClass(String name, String script) throws Exception {
         CompilationUnit unit = new CompilationUnit(this);
         SourceUnit su = unit.addSource(name, script);
         ClassCollector collector = createCollector(unit, su);
         unit.setClassgenCallback(collector);
         unit.compile(Phases.CLASS_GENERATION);
-        int classEntryCount = 0;
+        Class<?> mainClass = null;
         for (Object o : collector.getLoadedClasses()) {
-            setClassCacheEntry((Class<?>) o);
-            // System.out.println(o);
-            classEntryCount++;
+            Class<?> c = (Class<?>) o;
+            setClassCacheEntry(c);
+            if (mainClass == null && !c.getName().contains("$")) {
+                mainClass = c;
+            }
         }
+        return (mainClass != null) ? mainClass : (Class<?>) collector.getLoadedClasses().iterator().next();
     }
 }
