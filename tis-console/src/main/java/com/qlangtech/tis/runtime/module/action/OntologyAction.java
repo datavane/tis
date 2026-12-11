@@ -127,6 +127,10 @@ public class OntologyAction extends BasicModule {
     resultJson.put(ChatBIConstants.FIELD_SUCCESS, result.isSuccess());
     resultJson.put(ChatBIConstants.FIELD_SQL, result.sql());
     resultJson.put(ChatBIConstants.FIELD_ERROR, result.error());
+    // 07a §3.8：终事件新增 mode/escalated/turns 三键（向后兼容：前端对无 mode 的旧载荷按 pipeline 处理）
+    resultJson.put(ChatBIConstants.KEY_MODE, result.mode());
+    resultJson.put("escalated", result.escalated());
+    resultJson.put("turns", result.turns());
     QueryResult qr = result.data();
     if (qr != null) {
       resultJson.put(ChatBIConstants.FIELD_COLUMNS, qr.columns());
@@ -866,6 +870,10 @@ public class OntologyAction extends BasicModule {
       int llmCount = 0;
       long llmMs = 0;
       long executeMs = 0;
+      // 07a §3.7 扩展：mode/turnCnt/escalated（从 jsonl 现算）
+      String mode = null;
+      boolean escalated = false;
+      int turnCnt = 0;
 
       String line;
       while ((line = br.readLine()) != null) {
@@ -885,17 +893,41 @@ public class OntologyAction extends BasicModule {
             executeMs = step.getLongValue(ChatBIConstants.FIELD_MILLIS);
           }
           case ChatBIConstants.STEP_ERROR -> hasError = true;
+          case ChatBIConstants.STEP_ESCALATION -> {
+            escalated = true;
+            String escalationMode = step.getString(ChatBIConstants.KEY_MODE);
+            if (escalationMode != null) {
+              mode = escalationMode;
+            }
+          }
+          case ChatBIConstants.STEP_AGENT_TURN -> {
+            mode = step.getString(ChatBIConstants.KEY_MODE);
+            int turn = step.getIntValue(ChatBIConstants.KEY_TURN);
+            if (turn > turnCnt) {
+              turnCnt = turn;
+            }
+          }
         }
+      }
+
+      // mode 口径：出现 escalation 即 auto+升级；agent_turn 带 mode；两者皆无 = pipeline
+      if (mode == null) {
+        mode = escalated ? "auto" : "pipeline";
       }
 
       JSONObject item = new JSONObject();
       item.put(ChatBIConstants.FIELD_REQ_ID, reqId);
       item.put(ChatBIConstants.FIELD_NLQ, nlq);
       item.put(ChatBIConstants.FIELD_TIMESTAMP, timestamp);
-      item.put(ChatBIConstants.FIELD_SUCCESS, hasExecute && !hasError);
+      // success 口径修正（07a 修订点 7）：「只生成 SQL 不执行」≠ 失败——
+      // execute step 缺席不再一票否决，以有无 error step 为准
+      item.put(ChatBIConstants.FIELD_SUCCESS, !hasError);
       item.put(ChatBIConstants.FIELD_RETRY_CNT, Math.max(0, llmCount - 1));
       item.put(ChatBIConstants.FIELD_LLM_MS, llmMs);
       item.put(ChatBIConstants.FIELD_EXECUTE_MS, executeMs);
+      item.put(ChatBIConstants.KEY_MODE, mode);
+      item.put("escalated", escalated);
+      item.put("turnCnt", turnCnt);
       return item;
     } catch (Exception e) {
       return null;
