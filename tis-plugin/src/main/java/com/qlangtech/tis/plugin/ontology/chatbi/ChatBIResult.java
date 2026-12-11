@@ -174,6 +174,8 @@ public class ChatBIResult {
         EXTRACT_EXHAUSTED,
         /** 兜底内部错误 */
         INTERNAL_ERROR,
+        /** 用户主动终止（不重试不升级） */
+        CANCELLED,
         /** 成功或旧构造器缺省 */
         NONE
     }

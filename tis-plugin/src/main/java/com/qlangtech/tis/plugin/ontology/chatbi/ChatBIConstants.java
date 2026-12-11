@@ -215,6 +215,11 @@ public final class ChatBIConstants {
      */
     public static final String STEP_TOOL_EXECUTE = "tool_execute";
 
+    /**
+     * TraceStep 步骤类型：查询被用户终止（优雅取消，循环边界检查点发出）
+     */
+    public static final String STEP_CANCELLED = "cancelled";
+
     // ===== 07a agent 步骤 data 字段键名（TraceStep data 约定，07a §3.7）=====
 
     /** data 键：执行模式（pipeline/react/auto），凡存在即 agent 侧 step */
@@ -231,4 +236,18 @@ public final class ChatBIConstants {
     public static final String KEY_FAILED_SQL = "failedSql";
     /** data 键：工具观察结果（截断后的 observation 文本） */
     public static final String KEY_OBSERVATION = "observation";
+
+    // ===== plugin_action 通道 httpProcess type 分派（EnableChatBI.DftDesc，前端 token 逐字对应）=====
+
+    /** 请求参数键：自然语言问句（与 MCP ChatBITool.KEY_NLQ 同值） */
+    public static final String KEY_NLQ = "nlq";
+
+    /** type 分派 token：ChatBI 查询（缺省 type 也走此分支，SSE 流式执行） */
+    public static final String TYPE_CHATBI_QUERY = "chatbi_query";
+
+    /** type 分派 token：终止当前执行中的查询 */
+    public static final String TYPE_CANCEL_CHATBI_QUERY = "cancel_chatbi_query";
+
+    /** type 分派 token：历史查询记录（去重） */
+    public static final String TYPE_GET_CHATBI_HISTORY = "get_chatbi_history";
 }

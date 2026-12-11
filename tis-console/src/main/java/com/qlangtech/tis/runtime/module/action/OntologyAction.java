@@ -25,15 +25,11 @@ import com.google.common.collect.Lists;
 import com.koubei.web.tag.pager.Pager;
 import com.koubei.web.tag.pager.PaginationResult;
 import com.qlangtech.tis.datax.TimeFormat;
-import com.qlangtech.tis.datax.job.SSEEventWriter;
-import com.qlangtech.tis.datax.job.SSERunnable;
 import com.qlangtech.tis.extension.impl.XmlFile;
-import com.qlangtech.tis.mcp.tools.ChatBITool;
 import com.qlangtech.tis.plugin.IPluginStore;
 import com.qlangtech.tis.plugin.datax.transformer.UDFDesc;
 import com.qlangtech.tis.plugin.ontology.Ontology;
 import com.qlangtech.tis.plugin.ontology.OntologyDomain;
-import com.qlangtech.tis.plugin.ontology.OntologyDomainManipulate;
 import com.qlangtech.tis.plugin.ontology.OntologyFunction;
 import com.qlangtech.tis.plugin.ontology.OntologyGlossary;
 import com.qlangtech.tis.plugin.ontology.OntologyLinker;
@@ -42,10 +38,6 @@ import com.qlangtech.tis.plugin.ontology.OntologyProperty;
 import com.qlangtech.tis.plugin.ontology.OntologySharedProperty;
 import com.qlangtech.tis.plugin.ontology.OntologyValueType;
 import com.qlangtech.tis.plugin.ontology.chatbi.ChatBIConstants;
-import com.qlangtech.tis.plugin.ontology.chatbi.ChatBIResult;
-import com.qlangtech.tis.plugin.ontology.chatbi.ChatBIService;
-import com.qlangtech.tis.plugin.ontology.chatbi.QueryResult;
-import com.qlangtech.tis.plugin.ontology.chatbi.TraceStep;
 import com.qlangtech.tis.plugin.ontology.impl.OntologyPluginMeta;
 import com.qlangtech.tis.plugin.ontology.impl.linker.LinkResources;
 import com.qlangtech.tis.plugin.ontology.impl.objtype.ObjectTypeBinding;
@@ -91,55 +83,6 @@ public class OntologyAction extends BasicModule {
       pager = this.createPager();
     }
     return pager;
-  }
-
-  public void doChatbiQuery(Context context) {
-    final String ontologyName = getDomain();
-
-
-    //    ManipulatePluginCacheRegister.TemplateManipulateStore<OntologyDomainManipulate> manipulateStore =
-    //      OntologyDomainManipulate.getManipulateStore(ontologyName, false);
-    ChatBIService chatBI = null;
-    for (OntologyDomainManipulate m : OntologyDomain.getDomainManiplidateList(ontologyName)) {
-      if (m instanceof ChatBIService bi) {
-        chatBI = bi;
-        break;
-      }
-    }
-    Objects.requireNonNull(chatBI, "instance of " + ChatBIService.class.getSimpleName() + " can not be null");
-
-    final String nlq = this.getString(ChatBITool.KEY_NLQ);
-    SSEEventWriter sseWriter = this.getEventStreamWriter();
-
-    ChatBIResult result = chatBI.ask(ontologyName, nlq, (TraceStep step) -> {
-      JSONObject json = new JSONObject();
-      json.put(ChatBIConstants.FIELD_STEP, step.step());
-      json.put(ChatBIConstants.FIELD_OK, step.ok());
-      json.put(ChatBIConstants.FIELD_MESSAGE, step.message());
-      json.put(ChatBIConstants.FIELD_MILLIS, step.millis());
-      if (step.data() != null) {
-        json.put(ChatBIConstants.FIELD_DATA, createUdfDescs(step.data()));
-      }
-      sseWriter.writeSSEEvent(SSERunnable.SSEEventType.LLM_CHAT_BI_STEP_RECORD, json);
-    });
-
-    JSONObject resultJson = new JSONObject();
-    resultJson.put(ChatBIConstants.FIELD_SUCCESS, result.isSuccess());
-    resultJson.put(ChatBIConstants.FIELD_SQL, result.sql());
-    resultJson.put(ChatBIConstants.FIELD_ERROR, result.error());
-    // 07a §3.8：终事件新增 mode/escalated/turns 三键（向后兼容：前端对无 mode 的旧载荷按 pipeline 处理）
-    resultJson.put(ChatBIConstants.KEY_MODE, result.mode());
-    resultJson.put("escalated", result.escalated());
-    resultJson.put("turns", result.turns());
-    QueryResult qr = result.data();
-    if (qr != null) {
-      resultJson.put(ChatBIConstants.FIELD_COLUMNS, qr.columns());
-      resultJson.put(ChatBIConstants.FIELD_ROWS, qr.rows());
-      resultJson.put(ChatBIConstants.FIELD_ROW_COUNT, qr.rowCount());
-      resultJson.put(ChatBIConstants.FIELD_TRUNCATED, qr.truncated());
-      resultJson.put(ChatBIConstants.FIELD_ACTUAL_ROWS, qr.actualRows());
-    }
-    sseWriter.writeSSEEvent(SSERunnable.SSEEventType.AI_AGNET_DONE, resultJson);
   }
 
   /**
@@ -689,56 +632,6 @@ public class OntologyAction extends BasicModule {
   }
 
   private static final int TRACE_PAGE_SIZE = 20;
-
-  /**
-   * 获取历史查询记录（去重，用于查询输入框的快捷标签）。
-   * emethod=get_chatbi_history&action=ontology_action&ontology={domain}&limit=20
-   */
-  public void doGetChatbiHistory(Context context) {
-    final String domain = getDomain();
-    int limit = this.getInt("limit", 20);
-    if (limit < 1)
-      limit = 20;
-    if (limit > 100)
-      limit = 100;
-
-    File traceDir = ChatBIConstants.getOntologyDoaminTraceDir(domain);//new File(Config.getDataDir(), "chatbi/trace/"
-    // + domain);
-    List<String> uniqueQueries = new ArrayList<>();
-    java.util.Set<String> seen = new java.util.LinkedHashSet<>();
-
-    if (traceDir.exists() && traceDir.isDirectory()) {
-      File[] files = traceDir.listFiles((d, name) -> name.endsWith(".jsonl"));
-      if (files != null && files.length > 0) {
-        // 按文件名倒序（时间倒序）
-        Arrays.sort(files, Comparator.comparing(File::getName).reversed());
-
-        for (File f : files) {
-          if (seen.size() >= limit)
-            break;
-
-          try (BufferedReader br = new BufferedReader(new FileReader(f))) {
-            String headerLine = br.readLine();
-            if (headerLine != null) {
-              com.alibaba.fastjson.JSONObject header = com.alibaba.fastjson.JSON.parseObject(headerLine);
-              String nlq = header.getString("nlq");
-              if (StringUtils.isNotBlank(nlq) && !seen.contains(nlq)) {
-                seen.add(nlq);
-                uniqueQueries.add(nlq);
-              }
-            }
-          } catch (Exception e) {
-            // 跳过无法读取的文件
-          }
-        }
-      }
-    }
-
-    JSONObject result = new JSONObject();
-    result.put("queries", uniqueQueries);
-    result.put("total", uniqueQueries.size());
-    this.setBizResult(context, result);
-  }
 
   /**
    * 历史 Trace 列表（倒序，分页）。

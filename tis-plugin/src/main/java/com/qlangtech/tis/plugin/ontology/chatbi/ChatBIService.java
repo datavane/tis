@@ -38,14 +38,24 @@ public interface ChatBIService {
     /**
      * 给定自然语言问句，生成并执行 SQL，同时通过回调实时推送每个 TraceStep。
      * <p>
-     * 默认实现忽略回调，保持向后兼容。
+     * tokenCallback 为 null 时忽略 token 用量推送（保持向后兼容，如 MCP 的 ChatBITool 通道）。
      *
      * @param domain            本体域名
      * @param nlq               自然语言问句
      * @param forceQueryExecute 强制执行查询需要生成结果集
      * @param stepCallback      每产生一个 TraceStep 时立即调用（用于 SSE 推送）
+     * @param tokenCallback     每次 LLM 调用成功后立即调用，参数为<b>累计</b> token 消耗量
+     *                          （prompt + completion；用于 SSE 实时推送，参考 AI_AGNET_TOKEN 事件契约）
      * @return ChatBI 结果（含 SQL、执行结果、trace、错误）
      */
     ChatBIResult ask(String domain, String nlq, boolean forceQueryExecute,
-                     java.util.function.Consumer<TraceStep> stepCallback);
+                     java.util.function.Consumer<TraceStep> stepCallback, java.util.function.LongConsumer tokenCallback);
+
+    /**
+     * 兼容旧签名：4 参重载委托到 5 参（tokenCallback = null）。
+     */
+    default ChatBIResult ask(String domain, String nlq, boolean forceQueryExecute,
+                             java.util.function.Consumer<TraceStep> stepCallback) {
+        return this.ask(domain, nlq, forceQueryExecute, stepCallback, null);
+    }
 }
