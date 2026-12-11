@@ -1,0 +1,8 @@
+{
+  "maxAgentTurns": {
+    "dftVal": 6
+  },
+  "maxSqlRuns": {
+    "dftVal": 5
+  }
+}

@@ -2,7 +2,7 @@
 
 > 设计日期：2026-12-09
 > 上游文档：[07-auto-ontology-vs-tis-chatbi.md](./07-auto-ontology-vs-tis-chatbi.md) §3.1（查询架构分歧）、§7.2（受限 ReAct 建议）、§7.4（评估口径警告）
-> 状态：设计稿（待评审）
+> 状态：设计稿（2026-12-11 已对照两仓库代码核验并修订——主要修正：LLMProvider.chat 实际签名、升级矩阵实施要点；同日 concrete-extends-concrete spike 验证 4/4 全绿，M2 前置阻塞项解除，见 §3.2 硬规则 4）
 > 涉及仓库：`tis-solr`（core 抽象层）、`plugins/tis-ontology-plugin`（实现层）、`tis-console`（前端）
 
 ---
@@ -25,7 +25,7 @@
 
 ### 1.1 现状（代码事实）
 
-- `DefaultChatBIService.ask()`（`plugins/tis-ontology-plugin/.../chatbi/DefaultChatBIService.java:100-253`）是唯一执行路径：检索 → 拼 prompt → LLM 生成 → 静态校验（keyword/AST/EXPLAIN）→ 执行，校验失败后用 `buildRetryPrompt` 把错误反馈回模型盲重试 ≤ `maxRetry`（`:154-222`）。
+- `DefaultChatBIService.ask()`（`plugins/tis-ontology-plugin/.../chatbi/DefaultChatBIService.java:100-253`）是唯一执行路径：检索 → 拼 prompt → LLM 生成 → 静态校验（keyword/AST/EXPLAIN）→ 执行，校验失败后用 `buildRetryPrompt` 把上一轮错误反馈带回（:217），做**仅带错误反馈的固定重试** ≤ `maxRetry`（`:154-222`）——重试时不能调工具（不能再检索）、轮次是固定重试而非模型自主决策。
 - 这个 while 循环已经是一个**退化版 ReAct**：有 observation 回传（`validationResult.reasonAndIssue()`），只是重试时**不能调工具**（不能再检索）、轮次是固定盲重试而非模型自主决策。agent 化的真实改动面 = 把循环体抽成策略 + 给模型加工具。
 - 观测层现成：`stepCallback` + `TraceStep`（core，`tis-plugin/.../chatbi/TraceStep.java`）+ `TraceWriter` jsonl + SSE 事件 `LLM_CHAT_BI_STEP_RECORD`（`OntologyAction.java:114-127` → 前端 `ontology.chat-bi.query.component.ts:252-258`）。
 - 历史 Trace 回放已有：`/base/ontology/{domain}/chat-bi` 的「历史 Trace」tab，`doGetChatbiTraces` / `doGetChatbiTraceDetail`（`OntologyAction.java:743/784`），汇总列 retryCnt/llmMs/executeMs 由 `parseTraceSummary`（`:853`）从 jsonl 现算。
@@ -120,7 +120,7 @@
 
 ### 3.2 配置：`ExecutionModeConfig` 多态化（抽象基类 + 三子类）
 
-模式不只是「一个枚举值 + 一组平铺参数」——三种模式各自拥有专属参数集（agent 预算三参数与 pipeline 无关）与专属行为（P2 检索信号预分流只属 auto），持续分化中。因此按 CLAUDE.md 原则一「单个结构对象 → 字段声明为 Describable 子类」的形态改写为**抽象基类 + 三个具体子类**（参照 OpenAIModel.model、MetricConfig.valueType 的多态先例），模式判别由 descriptor 承担，**不再设平行枚举**（`ChatBIExecMode` 之类同长度枚举 = 重复分类体系，既定反模式）；模式相关行为封装进子类。原则二 ENUM 管的是「取值是固定选项的叶子字段」，此处判别背后是行为分化，不适用。
+模式不只是「一个枚举值 + 一组平铺参数」——三种模式各自拥有专属参数集（agent 预算三参数与 pipeline 无关）与专属行为（P2 检索信号预分流只属 auto），持续分化中。因此按 CLAUDE.md 原则一「单个结构对象 → 字段声明为 Describable 子类」的形态改写为**抽象基类 + 三个具体子类**（参照 OpenAIModel.model——tis-solr/tis-plugin 内唯一含候选裁剪的多态先例；MetricConfig.valueType 在 plugins 侧工程），模式判别由 descriptor 承担，**不再设平行枚举**（`ChatBIExecMode` 之类同长度枚举 = 重复分类体系，既定反模式）；模式相关行为封装进子类。原则二 ENUM 管的是「取值是固定选项的叶子字段」，此处判别背后是行为分化，不适用。
 
 #### 类层次与字段
 
@@ -202,7 +202,12 @@ public class AutoModeConfig extends ReactModeConfig {
 1. **默认选中与回填**：`EnableChatBI` 增加 `@FormField(ordinal = 8, validate = {Validator.require}) public ExecutionModeConfig executionModeConfig;`——TIS 自动检测为多态嵌套子表单，前端渲染三候选下拉（displayName 供选择，shortComment 派生 help）。默认选中靠 json `dftVal` **逐字匹配** `getDisplayName()`；`createDefaultExecutionModeConfig()` 必须**物化成完整子树**——返回字段全非 null 的 `AutoModeConfig` 实例（参照 `EnableChatBI.java:165-202` 现有 default 工厂模式与「重建路径默认值物化完整子树」约定）。
 2. **无存量兼容负担**：本字段为设计阶段新增（M1 未实施），不存在旧 XML，无需 LegacyEnumShapeConverter / readResolve / omitField 兜底。日后若再改子类类名，才按「同名字段换类型必抛 InstantiationException」「删已落盘字段靠 XStream omitField」既有惯例处理。
 3. **descriptor 注册一个不能漏**：三个具体子类各配 `@TISExtension DftDesc`，漏标任一 = 候选静默缺失（动态 SPI resolver 链路特性，全链无报错）。
-4. **具体继承具体的候选验证**：`AutoModeConfig extends ReactModeConfig`（具体类继承具体类）依赖「候选按子类 json 裁剪、字段沿继承链渲染」机制，M2 落地前需一次 spike 验证三候选齐全、Auto 表单正确展示继承的三个预算字段。
+4. **具体继承具体的候选验证（✅ 已完成 spike，2026-12-11）**：`AutoModeConfig extends ReactModeConfig`（具体类继承具体类）——代码核验证实 main 源码零先例（`visitAncestorsClass` 合并路径只被 abstract→concrete 的 `OpenAIModel` 验证过），但 **spike 测试 `TestExecutionModeSpikeConcreteExtendsConcrete` 4/4 全绿**，机制逐项成立：
+    - **候选齐全**：`DescriptorExtensionList._load` 用 `describableType.isAssignableFrom(d.getT())` 判定，按抽象基类枚举时父类 React 与子类 Auto descriptor **同时注册**（三候选齐）；
+    - **宿主字段透传**：`PropertyType.getApplicableDescriptors()`（`PropertyType.java:936`）同样收齐三候选——前端下拉数据源无缺口；
+    - **GET 渲染**：嵌套候选含三 impl，Auto 候选完整渲染继承链字段（maxAgentTurns/maxSqlRuns 均在 attrs）；
+    - **json 两层合并**：`AutoMode.json` 只覆盖 maxSqlRuns（dftVal=4），maxAgentTurns 从父类 `ReactMode.json` 继承（dftVal=6）——`visitAncestorsClass` 父→子合并、子类同名 key 覆盖语义在 concrete-extends-concrete 下行为正确；
+    - 测试落位 `tis-plugin/src/test/java/com/qlangtech/tis/extension/model/TestExecutionModeSpikeConcreteExtendsConcrete.java`（fixture `ExecutionModeSpikePlugin` + json 资源同包 test 资源目录），可直接改造为 M2 的 `TestExecutionModeDescriptors` 骨架。
 
 #### 边界
 
@@ -266,7 +271,7 @@ public record ExecutionContext(
 
 #### 3.5.2 JSON action 协议（决策 D2）
 
-每轮让模型输出结构化 JSON，用 `TISJsonSchema` 强约束：
+每轮让模型输出结构化 JSON，用 `TISJsonSchema` 强约束（经 `LLMProvider` 现有 schema 通道传入）。⚠️ 签名事实核正：`LLMProvider` **不存在** `chat(context, userPrompt, systemPrompt)` 三参 String 版——实际入口是 final 的 `chat(IAgentContext, UserPrompt, List<String> systemPrompt)`（`LLMProvider.java:240`），结构化约束走其重载 `chat(..., ITISJsonSchema)`（`:244`），TISJsonSchema 经由此通道生效；`LLMResponse` 已自带 promptTokens/completionTokens（`:821-890`），agent_turn 的 token 记账零新增通道：
 
 ```json
 {
@@ -346,7 +351,7 @@ keyword 白名单是设计过的安全边界（07 文档 §6.2 第 3 条），�
 
 #### 3.5.4 上下文与 token 控制
 
-- system prompt 固定不变（含本体子图 context + 工具说明 + 约束），每轮**只重写 user prompt 的尾部 observation**（`LLMProvider.chat(context, userPrompt, systemPrompt)` 现有签名即支持）；
+- system prompt 固定不变（含本体子图 context + 工具说明 + 约束），每轮**只重写 user prompt 的尾部 observation**（`UserPrompt` 每轮重建，`chat(IAgentContext, UserPrompt, List<String> systemPrompt, ...)` 现有签名即支持）；
 - observation（检索结果/结果行/错误）统一过 `observationMaxChars` 截断（`dft 8000`，对齐 auto-ontology `TEXT_TO_SQL_REACT_*` 附录参数）；
 - `run_sql` 返回行渲染只取前 N 行 + 列名 + 行数摘要（不整表灌入）。
 
@@ -363,7 +368,9 @@ keyword 白名单是设计过的安全边界（07 文档 §6.2 第 3 条），�
 | LLM API 调用失败（网络/限流/鉴权） | **否，直接 fail** | 基础设施错误，升级无意义且会放大故障 |
 | 检索结果为空（`objectTypes` 空） | **否，直接 fail**（现状行为） | 无 grounding，agent 也没有原料 |
 
-判定机制：矩阵**不解析错误字符串**——`PipelineChatBIExecutor` 在每个 fail 出口设置 `ChatBIResult.failureKind`（内嵌枚举：`KEYWORD_VIOLATION` / `LLM_API` / `RETRIEVE_EMPTY` / `VALIDATION_EXHAUSTED` / `EXTRACT_EXHAUSTED` / `NONE`），升级判定退化为一次枚举白名单判断（∈ {`VALIDATION_EXHAUSTED`, `EXTRACT_EXHAUSTED`}）。
+判定机制：矩阵**不解析错误字符串**——`PipelineChatBIExecutor` 在每个 fail 出口设置 `ChatBIResult.failureKind`（内嵌枚举：`KEYWORD_VIOLATION` / `LLM_API` / `RETRIEVE_EMPTY` / `VALIDATION_EXHAUSTED` / `EXTRACT_EXHAUSTED` / `INTERNAL_ERROR` / `NONE`），升级判定退化为一次枚举白名单判断（∈ {`VALIDATION_EXHAUSTED`, `EXTRACT_EXHAUSTED`}）。
+
+⚠️ 实施要点（代码核验发现）：①现状 `ask()` :207-212 用 `reason().contains("keyword")` 字符串匹配判定 keyword 不重试——落 failureKind 时**必须一并替换**该脆弱匹配；②fail 出口共 6 处（:135/:168/:184/:211/:242/:251），:251 兜底异常对应 `INTERNAL_ERROR`；③SQL 提取失败（:178-185）**不经 ValidationResult**、无错误文本可带回，EXTRACT_EXHAUSTED 升级分支的初始 observation 无校验错误原文，升级引导 prompt 需为该分支单独措辞（如「此前生成的 SQL 无法从模型输出中提取」）。
 
 #### 3.6.2 升级上下文传递
 
@@ -404,13 +411,15 @@ weakSignal = (objectTypes.size() >= 3) || (linkers.size() >= 2)
 |---|---|---|
 | `escalation` | 升级事件（仅 auto 模式） | `mode`, `failReason`, `failedSql`, `turn=0` |
 | `agent_turn` | 一轮 LLM 决策 | `mode`, `turn`, `thought`, `action`（retrieve/run_sql/submit）, `model`, `promptTokens`, `completionTokens`, `millis` |
+
+⚠️ 实施要点：现有 step 名 `retrieve`/`prompt`/`extract`/`validate` 在 `ChatBIConstants` 中**没有常量**（`ChatBIConstants` 仅有 llm/execute/error 三个，其余是 `TraceStep` 工厂方法内字面量）——新增上述 5 个 step 常量时顺手把既有字面量一并收编进 `ChatBIConstants`。
 | `tool_retrieve` | 追加检索执行 | `mode`, `turn`, `otsCount`, `linkersCount`, `millis` |
 | `tool_validate` | agent 内 SQL 校验 | `mode`, `turn`, ok, `reason`, `issues` |
 | `tool_execute` | agent 内试运行 | `mode`, `turn`, `rows`, `millis` |
 
 前端渲染规则：凡 `data.mode` 存在即 agent 侧 step；`turn` 用于分组。
 
-`parseTraceSummary`（`OntologyAction.java:853`）同步扩展：汇总 `mode`（出现 escalation 即 auto+升级）、`turnCnt`（max of agent_turn.turn）、`escalated` 布尔——**从 jsonl 现算，TraceWriter 不改**。
+`parseTraceSummary`（`OntologyAction.java:853`）同步扩展：汇总 `mode`（出现 escalation 即 auto+升级）、`turnCnt`（max of agent_turn.turn）、`escalated` 布尔——**从 jsonl 现算，TraceWriter 不改**。⚠️ 现有 success 判定（`:895` `hasExecute && !hasError`）会把「只生成 SQL 不执行」的请求标为失败——mode 化后需同步修正该口径。
 
 ### 3.8 SSE 契约扩展（决策 D3）
 
@@ -616,7 +625,7 @@ M1 独立可发布（纯重构），M2/M3 可并行（后端先行、前端跟�
 | # | 风险/问题 | 缓解 |
 |---|---|---|
 | R1 | `LLMProvider` 对 `TISJsonSchema` 的支持随 provider 实现而异，弱 provider 可能 schema 失效退化为自由文本 | 协议解析层已备 `extractSqlFromCodeBlock` 兜底 + 协议违例计数终止；上线前对目标 provider 做一轮真实 schema 遵从度测试 |
-| R2 | agent 拉长单请求时长，SSE 经反代易被掐断 | 部署侧调 `proxy_read_timeout`；SSE 心跳（SSERunnable 若无心跳，M2 顺带确认） |
+| R2 | agent 拉长单请求时长，SSE 经反代易被掐断 | 部署侧调 `proxy_read_timeout`；SSE 心跳——代码核验**确认现状无心跳**（唯一 heartbeat 在 WebSocket 侧 `WorkflowMonitorWebSocketHandler:64`，30s ScheduledExecutorService），M2 参照该先例在 SSE 侧新建 |
 | R3 | 升级上下文里携带失败 SQL 与校验错误，可能诱导模型「修 bug 式绕过 AST 白名单」而非改正 | AST 失败原因是确定性白名单提示（哪个表/列不在子图），模型只能换合法对象；keyword 层不可见兜底 |
 | R4 | 升级率过高（>30%）说明 pipeline prompt 本身有系统性缺陷，agent 只是遮丑 | 指标报表按周复盘；升级样本的 nlq 反哺 prompt 修复 |
 | R5 | 检索信号预分流（3.6.3）何时启用 | M2 数据说话（升级样本中 weakSignal 命中率 >60% 才启用） |
