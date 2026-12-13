@@ -1062,6 +1062,11 @@ public abstract class Descriptor<T extends Describable> implements Saveable, ISe
                         // 短路后 nextPlugins 保持空列表，下方 isInputRequired() 检查原样兜住必填场景。
                         try {
                             final AtomicInteger index = new AtomicInteger();
+                            // 跨行主键查重的已见主键集：wire 的 vals map key 唯一性由 JSON 语法保证，
+                            // 但 map key 与行 identity 值的一致性无人校验，同主键行可经手工构造请求
+                            // （API 直调宿主表单）直达这里。UI 正常添加路径不会触达本查重——重复行
+                            // 在前端插入点已被行提交时的校验拦截（MultiDescribleParentIds 通道）。
+                            final Map<String, Integer> rowIdentityIndex = new HashMap<>();
                             nextPlugins = getSelectedMultiNestDescriblePlugin(msgHandler,
                                     context
                                     , attrDesc, valJ, (valMap) -> {
@@ -1078,7 +1083,20 @@ public abstract class Descriptor<T extends Describable> implements Saveable, ISe
                                                 }
                                             };
 
-                                            return valMap.validate(msgHandle, context, validateType, parentFormVals).isValid();
+                                            boolean rowValid = valMap.validate(msgHandle, context, validateType, parentFormVals).isValid();
+                                            if (rowValid && valMap.containPKField() && !valMap.isPrimaryFieldEmpty()) {
+                                                // 行间 identity 主键查重：错误经上方 joinField wrapper 定位到
+                                                // attr[行号].identity 字段；重复只标记后续出现的行（首次出现行
+                                                // 的校验已出栈），文案携带主键值足以定位
+                                                String pkVal = valMap.getPrimaryFieldVal();
+                                                if (rowIdentityIndex.put(pkVal, index.get()) != null) {
+                                                    msgHandle.addFieldError(context
+                                                            , valMap.descriptor.getIdentityField(false).propertyName()
+                                                            , IdentityName.MSG_ERROR_NAME_DUPLICATE + ":" + pkVal);
+                                                    rowValid = false;
+                                                }
+                                            }
+                                            return rowValid;
                                         } finally {
                                             index.incrementAndGet();
                                         }

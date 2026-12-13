@@ -29,6 +29,8 @@ import org.junit.runners.Suite;
         com.qlangtech.tis.datax.impl.TestGenerateCfgs.class,
         com.qlangtech.tis.datax.impl.TestTableAlias.class,
         com.qlangtech.tis.extension.TestMultiDescriblePluginZeroRows.class,
+        com.qlangtech.tis.extension.TestMultiDescriblePluginIdentityDuplicate.class,
+        com.qlangtech.tis.plugin.TestMultiDescribleRowIdentityDuplicate.class,
         com.qlangtech.tis.extension.TestValueChangePipe.class,
         com.qlangtech.tis.extension.impl.TestEnumFormFieldType.class,
         com.qlangtech.tis.extension.impl.TestPropertyType.class,

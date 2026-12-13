@@ -102,6 +102,14 @@ public class UserProfile extends ParamsConfig implements IPluginStore.BeforePlug
     @FormField(ordinal = 8, type = FormFieldType.Color, validate = {})
     public InputColor color;
 
+    /**
+     * 开放集合子表单（对比 {@link #children} 的枚举候选集）：identity 由用户手工输入，
+     * element descriptor 不实现 {@code getEnumableCandidateSet()}
+     */
+    @FormField(ordinal = 9, desClazz = TestChildWithUserInputId.class, type = FormFieldType.MULTI_DESCRIBLE_PLUGIN,
+            validate = {})
+    public List<TestChildWithUserInputId> children2;
+
     //    @FormField(ordinal = 1, type = FormFieldType.MULTI_SELECTABLE, validate = {Validator.require})
     //    public List<RecordTransformer> rules = Lists.newArrayList();
 
