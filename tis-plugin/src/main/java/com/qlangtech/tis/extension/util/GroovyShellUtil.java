@@ -57,6 +57,14 @@ public class GroovyShellUtil {
         }
     }
 
+    /**
+     * 逐出共享 Groovy 类加载器类缓存中指定 FQCN 的编译产物（如 ontology function 实现代码
+     * 更新后清除旧的动态编译类）。缓存中无该条目时静默返回。
+     */
+    public static void evictCachedClass(String fqcn) {
+        getGroovyLoader().evictCachedClass(fqcn);
+    }
+
     public static LoadingCache<String, Script> getScriptCache() {
         if (scriptCache == null) {
             synchronized (GroovyShellUtil.class) {

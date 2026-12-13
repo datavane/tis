@@ -20,6 +20,7 @@ package com.qlangtech.tis.plugin.ontology;
 
 import com.alibaba.fastjson.annotation.JSONField;
 import com.qlangtech.tis.extension.MultiStepsSupportHost;
+import com.qlangtech.tis.extension.MultiStepsSupportHostDescriptor;
 import com.qlangtech.tis.extension.OneStepOfMultiSteps;
 import com.qlangtech.tis.plugin.IPluginStore;
 import com.qlangtech.tis.plugin.IdentityName;
@@ -39,7 +40,7 @@ import java.util.Objects;
  */
 @SuppressWarnings("all")
 public abstract class OntologyFunction extends Ontology
-        implements IdentityName, MultiStepsSupportHost, IPluginStore.ManipuldateProcessor {
+        implements IdentityName, MultiStepsSupportHost, IPluginStore.ManipuldateProcessor, IOntologyFunctionInvoker {
 
     public static final String KEY_FUNCTION = "function";
 
@@ -55,9 +56,13 @@ public abstract class OntologyFunction extends Ontology
     @Override
     public void setSteps(OneStepOfMultiSteps[] stepsPlugin) {
         this.stepsPlugin = Objects.requireNonNull(stepsPlugin, "stepsPlugin can not be null");
-        final int FIXED_FUNCTION_STEPS_LENGTH = 2; // 2 steps: Metadata, Implementation
-        if (stepsPlugin.length != FIXED_FUNCTION_STEPS_LENGTH) {
-            throw new IllegalStateException("stepsPlugin.length must be equal to " + FIXED_FUNCTION_STEPS_LENGTH
+        // 步数从宿主 Descriptor 的步骤清单推导（与 OntologyAction#setSteps 同一模式），
+        // 避免每加一步都要记得改这里
+        MultiStepsSupportHostDescriptor<OntologyFunction> desc =
+                (MultiStepsSupportHostDescriptor<OntologyFunction>) this.getDescriptor();
+        final int expectLength = desc.getStepDescriptionList().size();
+        if (stepsPlugin.length != expectLength) {
+            throw new IllegalStateException("stepsPlugin.length must be equal to " + expectLength
                     + ", but got " + stepsPlugin.length);
         }
     }
@@ -96,4 +101,10 @@ public abstract class OntologyFunction extends Ontology
      * @return description
      */
     public abstract String getDescription();
+
+    /**
+     * 运行时执行函数（契约见 {@link IOntologyFunctionInvoker}）
+     */
+    @Override
+    public abstract Object invoke(java.util.Map<String, Object> params);
 }

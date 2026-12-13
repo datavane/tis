@@ -198,10 +198,14 @@ public abstract class OneStepOfMultiSteps implements Describable<OneStepOfMultiS
      * 输入格式：[index1, item1, index2, item2, ...]
      * 输出格式：JSONArray，其中 array[index] = item
      *
+     * <p>public static：除步骤推进（{@link #parsePreviousSteps}）外，
+     * type-13 候选集构建（{@code getEnumableCandidateSet}）也可能随 get_desc 请求
+     * 收到同一格式的 {@code stepSavedPlugin}，复用同一索引化口径。
+     *
      * @param preStepSavedPlugin 前端提交的步骤数据
      * @return 索引化的JSONArray
      */
-    private JSONArray indexStepPlugins(JSONArray preStepSavedPlugin) {
+    public static JSONArray indexStepPlugins(JSONArray preStepSavedPlugin) {
         JSONArray indexedSavedPlugin = new JSONArray();
         for (int i = 0; i < preStepSavedPlugin.size(); i += 2) {
             int index = preStepSavedPlugin.getIntValue(i);

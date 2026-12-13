@@ -37,6 +37,7 @@ import com.qlangtech.tis.manage.common.TisUTF8;
 import com.qlangtech.tis.plugin.IEndTypeGetter;
 import com.qlangtech.tis.plugin.IdentityName;
 import com.qlangtech.tis.plugin.annotation.FormFieldType;
+import com.qlangtech.tis.plugin.annotation.TextAreaContentMode;
 import com.qlangtech.tis.plugin.annotation.Validator;
 import com.qlangtech.tis.runtime.module.misc.IControlMsgHandler;
 import com.qlangtech.tis.trigger.util.UnCacheString;
@@ -1155,6 +1156,15 @@ public class PluginExtraProps extends HashMap<String, PluginExtraProps.Props> {
                     this.props.put(KEY_DFTVAL_PROP, dftVal);
                 }
             });
+        }
+
+        public Props setTextareaStyle(TextAreaContentMode mode, int rows) {
+            if (rows < 1) {
+                throw new IllegalArgumentException("param rows can not small than 1");
+            }
+            Objects.requireNonNull(mode, "mode can not be null")
+                    .setStyle(this.getProps(), rows);
+            return this;
         }
 
         @JSONField(serialize = false)

@@ -36,6 +36,7 @@ import com.qlangtech.tis.plugin.IPluginStore;
 import com.qlangtech.tis.plugin.datax.SelectedTab;
 import com.qlangtech.tis.plugin.datax.SelectedTabExtend;
 import com.qlangtech.tis.plugin.ds.DBIdentity;
+import com.qlangtech.tis.plugin.ontology.OntologyDomain;
 import com.qlangtech.tis.pubhook.common.RunEnvironment;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -166,6 +167,8 @@ public class UploadPluginMeta implements IUploadPluginMeta {
         this.useCache = useCache;
 
     }
+
+
 
     public boolean isUpdate() {
         return this.getBoolean(DBIdentity.KEY_UPDATE);
