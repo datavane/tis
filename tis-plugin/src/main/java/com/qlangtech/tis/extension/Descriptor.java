@@ -137,7 +137,8 @@ public abstract class Descriptor<T extends Describable> implements Saveable, ISe
      * 打开后：在搜索框里输入的内容会作为一条「新增」选项排在下拉最前面，
      * 点击或回车即选中，字段值就是用户输入的文本。
      * <p>
-     * 仅对 nzMode='default' 生效；multiple/tags 模式本身不是单值字段，不做改造。
+     * 对 nzMode='default'（单选）与 nzMode='multiple'（多选）均生效，服务端不校验
+     * 提交值是否在候选列表内；自定义候选合法与否由插件侧自行把关（如分区键须包含在主键中）。
      */
     public static final String KEY_ENUM_EXTERNAL_PROPERTY_ALLOW_CUSTOMIZE_INPUT = "allow_custom_input";
 
