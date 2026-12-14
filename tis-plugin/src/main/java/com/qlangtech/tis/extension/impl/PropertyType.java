@@ -324,8 +324,10 @@ public class PropertyType implements IPropertyType {
         if (dftVal != null) {
             final Class dftValClazz = dftVal.getClass();
 
-            if (!(dftValClazz == String.class || dftValClazz == UnCacheString.class || Number.class.isAssignableFrom(dftValClazz) || dftValClazz == Boolean.class || dftValClazz.isEnum())) {
-                throw new IllegalStateException("default value must be type of String or primitive,but now is type:" + dftVal.getClass());
+            if (!(dftValClazz == String.class || dftValClazz == UnCacheString.class || Number.class.isAssignableFrom(dftValClazz) || dftValClazz == Boolean.class || dftValClazz.isEnum()
+                    // multiple 枚举字段的默认值为 List/JSONArray 形态；形态与 enumMode 的一致性由 EnumFieldMode.assertDftValShape 断言把关
+                    || List.class.isAssignableFrom(dftValClazz) || dftValClazz == JSONArray.class)) {
+                throw new IllegalStateException("default value must be type of String or primitive(or List for enumMode:" + EnumFieldMode.MULTIPLE.val + "),but now is type:" + dftVal.getClass());
             }
             props.put(PluginExtraProps.KEY_DFTVAL_PROP, dftVal);
         }
@@ -465,6 +467,11 @@ public class PropertyType implements IPropertyType {
 
                                         setDefaultVal(GroovyShellEvaluate.scriptEval(String.valueOf(dftVal), process)
                                                 , props);
+                                    } else if (dftVal != null) {
+                                        // json 字面量 dftVal（非 groovy 惰性求值）就地做形态断言：multiple 字段配标量
+                                        // 默认值在描述符构建期立即抛出，而不是透传到前端多选下拉后才报类型错误
+                                        EnumFieldMode.assertDftValShape("default val of owner class:" + targetClass.getName()
+                                                + " with field:" + f.getName(), ptype.getEnumFieldMode(), dftVal);
                                     }
 
                                     if (placeholder != null && StringUtils.startsWith(placeholder,
@@ -906,6 +913,13 @@ public class PropertyType implements IPropertyType {
     @Override
     public Class getFieldClazz() {
         return this.fieldClazz;
+    }
+
+    /**
+     * 属性所属插件实现类，错误信息里定位字段用
+     */
+    public Class getOwnerClazz() {
+        return this.ownerClazz;
     }
 
     public static String getPluginImpl(JSONObject valJ) {

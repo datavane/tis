@@ -1,0 +1,6 @@
+{
+  "singleVal": {
+    "label": "单选字段",
+    "dftVal": ["a", "b"]
+  }
+}

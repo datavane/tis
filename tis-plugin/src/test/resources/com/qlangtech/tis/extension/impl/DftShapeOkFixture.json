@@ -1,0 +1,11 @@
+{
+  "multiVals": {
+    "label": "多选字段",
+    "enumMode": "multiple",
+    "dftVal": ["success-file", "done-partition"]
+  },
+  "singleVal": {
+    "label": "单选字段",
+    "dftVal": "off"
+  }
+}

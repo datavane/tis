@@ -18,11 +18,13 @@
 
 package com.qlangtech.tis.extension.impl;
 
+import com.alibaba.fastjson.JSONArray;
 import com.qlangtech.tis.extension.DescriptorUseableShortComment;
 import com.qlangtech.tis.extension.util.PluginExtraProps;
 import com.qlangtech.tis.plugin.IEndTypeGetter;
 import com.qlangtech.tis.plugin.IEndTypeGetter.EndType;
 import com.qlangtech.tis.plugin.IdentityName;
+import com.qlangtech.tis.trigger.util.UnCacheString;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -131,6 +133,37 @@ public enum EnumFieldMode implements DescriptorUseableShortComment, IEndTypeGett
             }
             return this.enumDftValProcess.apply(dftVal, fieldDesc);
         };
+    }
+
+    /**
+     * 校验字段默认值形态与 {@link EnumFieldMode} 一致（fail-fast）：形态错位的 dftVal（最典型的是
+     * {@code enumMode=multiple} 字段配了标量默认值）会在描述符构建/插件加载期立即抛出，而不是透传到
+     * 前端多选下拉后才炸出难定位的类型错误。
+     * <p>
+     * List 形态 = {@link List} / {@link JSONArray}（json 字面量数组）；{@link UnCacheString} 是 groovy
+     * 惰性求值占位（如 {@code xxx:uncache_true}），其真实形态在序列化期由各模式的
+     * {@code enumDftValProcess} 把关（MULTIPLE 分支已有 List 断言），此处一律放行。
+     *
+     * @param fieldDesc 字段描述（含 owner class 与 field 名），拼法对齐 {@link #createDefaultValProcess}
+     * @param mode      字段的枚举模式，非枚举字段传 null（直接放行）
+     * @param dftVal    待校验的默认值，null 放行（无默认值是合法状态）
+     */
+    public static void assertDftValShape(String fieldDesc, EnumFieldMode mode, Object dftVal) {
+        if (mode == null || dftVal == null) {
+            return;
+        }
+        final boolean listShaped = (dftVal instanceof List) || (dftVal instanceof JSONArray)
+                || (dftVal instanceof UnCacheString);
+        if (mode == MULTIPLE) {
+            if (!listShaped) {
+                throw new IllegalStateException(fieldDesc + " val " + dftVal.getClass()
+                        + " must be type of " + List.class.getName() + ",for enumMode:" + MULTIPLE.val);
+            }
+        } else if (dftVal instanceof List || dftVal instanceof JSONArray) {
+            // 标量模式的字段不接受 List 形态默认值（List 仅保留给 enumMode:multiple）
+            throw new IllegalStateException(fieldDesc + " default val must be scalar,but now is "
+                    + dftVal.getClass() + ",List shape is only for enumMode:" + MULTIPLE.val);
+        }
     }
 
     private static boolean isValOfOptionList(Object val, String fieldDesc) {

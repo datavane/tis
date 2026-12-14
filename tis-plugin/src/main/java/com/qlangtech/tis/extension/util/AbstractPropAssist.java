@@ -22,6 +22,7 @@ import com.google.common.collect.Lists;
 import com.qlangtech.tis.extension.Describable;
 import com.qlangtech.tis.extension.Descriptor;
 import com.qlangtech.tis.extension.IPropertyType;
+import com.qlangtech.tis.extension.impl.EnumFieldMode;
 import com.qlangtech.tis.extension.impl.PropertyType;
 import com.qlangtech.tis.manage.common.Option;
 import org.apache.commons.lang.StringUtils;
@@ -228,6 +229,10 @@ public abstract class AbstractPropAssist<T extends Describable, FIELD> {
 
         PropertyType propertyType = Objects.requireNonNull((PropertyType) getProps().get(fieldName),
                 "fieldName:" + fieldName + " relevant propertyType can not be null");
+        // 属性注册期即做默认值形态断言（fail-fast）：enumMode=multiple 字段配标量 dftVal 在描述符构建期
+        // 立即抛出，而不是透传到前端多选下拉后才炸出难定位的类型错误
+        EnumFieldMode.assertDftValShape("default val of owner class:" + propertyType.getOwnerClazz().getName()
+                + " with field:" + fieldName, propertyType.getEnumFieldMode(), dftVal);
         dftVal = propertyType.serialize2FrontendOutput(dftVal);
 
         //        StringBuffer helperContent = new StringBuffer(desc);
