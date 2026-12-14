@@ -22,6 +22,7 @@ import com.alibaba.datax.common.element.ColumnAwareRecord;
 import com.google.common.collect.Lists;
 import com.qlangtech.tis.extension.Descriptor;
 import com.qlangtech.tis.extension.TISExtension;
+import com.qlangtech.tis.manage.common.OptionWithEndType;
 import com.qlangtech.tis.plugin.IdentityName;
 import com.qlangtech.tis.plugin.annotation.FormField;
 import com.qlangtech.tis.plugin.annotation.FormFieldType;
@@ -33,10 +34,10 @@ import com.qlangtech.tis.plugin.datax.transformer.UDFDefinition;
 import com.qlangtech.tis.plugin.datax.transformer.UDFDesc;
 import com.qlangtech.tis.plugin.datax.transformer.jdbcprop.TargetColType;
 import com.qlangtech.tis.plugin.ds.CMeta;
+import com.qlangtech.tis.plugin.ds.DataType;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * 用于使用虚拟列
@@ -72,9 +73,12 @@ public class TestCopyValUDF extends UDFDefinition {
         return Collections.singletonList(InParamer.create(this.from));
     }
 
-    public static List<IdentityName> colsCandidate() {
+    public static List<OptionWithEndType> colsCandidate() {
         List<CMeta> colsCandidate = SelectedTab.getColsCandidate();
-        return colsCandidate.stream().collect(Collectors.toList());
+        return colsCandidate.stream().map((col) -> {
+            DataType type = col.getType();
+            return new OptionWithEndType(col.getName(), col.getName(), null).setDescription(type.typeName);
+        }).toList();
     }
 
 

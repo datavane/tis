@@ -23,11 +23,13 @@ import com.alibaba.datax.common.element.ColumnAwareRecord;
 import com.alibaba.fastjson2.annotation.JSONField;
 import com.qlangtech.tis.extension.Describable;
 import com.qlangtech.tis.extension.Descriptor;
+import com.qlangtech.tis.manage.common.OptionWithEndType;
 import com.qlangtech.tis.plugin.IEndTypeGetter;
 import com.qlangtech.tis.plugin.IPluginStore.ManipuldateProcessor;
 import com.qlangtech.tis.plugin.IdentityName;
 import com.qlangtech.tis.plugin.datax.SelectedTab;
 import com.qlangtech.tis.plugin.ds.CMeta;
+import com.qlangtech.tis.plugin.ds.DataType;
 import com.qlangtech.tis.util.IPluginContext;
 import com.qlangtech.tis.util.UploadPluginMeta;
 
@@ -46,7 +48,8 @@ import java.util.stream.Collectors;
  * @author: 百岁（baisui@qlangtech.com）
  * @create: 2023-05-07 12:35
  **/
-public abstract class UDFDefinition implements Describable<UDFDefinition>, ManipuldateProcessor, PluginLiteriaDesc, Serializable {
+public abstract class UDFDefinition implements Describable<UDFDefinition>, ManipuldateProcessor, PluginLiteriaDesc,
+        Serializable {
 
     protected static final String KEY_FROM = "from";
     protected static final String KEY_TO = "to";
@@ -77,21 +80,30 @@ public abstract class UDFDefinition implements Describable<UDFDefinition>, Manip
     public abstract void evaluate(ColumnAwareRecord record);
 
 
-    public static List<IdentityName> colsCandidate() {
+    public static List<OptionWithEndType> colsCandidate() {
         List<CMeta> colsCandidate = SelectedTab.getSelectedCols();
-        return new ArrayList<>(colsCandidate);
+        //        return colsCandidate.stream().map((col) -> {
+        //            DataType type = col.getType();
+        //
+        //            return new OptionWithEndType(col.getName() //
+        //                    , col.getName() //
+        //                    , type.getEndType(IEndTypeGetter.EndType::parse, IEndTypeGetter.EndType.class)
+        //            ).setDescription(type.typeName);
+        //        }).toList();
+        return OptionWithEndType.convert(colsCandidate);
     }
 
     @Override
-    public void manipuldateProcess(IPluginContext pluginContext, UploadPluginMeta pluginMeta, Optional<Context> context) {
+    public void manipuldateProcess(IPluginContext pluginContext, UploadPluginMeta pluginMeta,
+                                   Optional<Context> context) {
 
         try {
             // 直接传输到前端UI上
             Context c = context.orElseThrow(() -> new IllegalStateException("context must be present"));
 
-//            Map<String, Object> biz = Maps.newHashMap();
-//            biz.put("item", (new DescribableJSON(this)).getItemJson());
-//            biz.put("itemLiteria", this.getLiteria());
+            //            Map<String, Object> biz = Maps.newHashMap();
+            //            biz.put("item", (new DescribableJSON(this)).getItemJson());
+            //            biz.put("itemLiteria", this.getLiteria());
 
             pluginContext.setBizResult(c, this);
         } catch (Exception e) {

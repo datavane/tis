@@ -25,39 +25,46 @@ import java.sql.Types;
  * @date 2023/9/1
  */
 public enum JDBCTypes {
-    CHAR(Types.CHAR, "CHAR") //
-    , LONGNVARCHAR(Types.LONGNVARCHAR, "LONGNVARCHAR") //
-    , NVARCHAR(Types.NVARCHAR, "NVARCHAR") //
-    , REAL(Types.REAL, "REAL") //
-    , CLOB(Types.CLOB, "CLOB") //
-    , NUMERIC(Types.NUMERIC, "NUMERIC") //
-    , VARCHAR(Types.VARCHAR, "VARCHAR") //
-    , INTEGER(Types.INTEGER, "INTEGER") //
-    , TINYINT(Types.TINYINT, "TINYINT") //
-    , OTHER(Types.OTHER, "OTHER") //
-    , SMALLINT(Types.SMALLINT, "SMALLINT") //
-    , BIGINT(Types.BIGINT, "BIGINT") //
-    , FLOAT(Types.FLOAT, "FLOAT") //
-    , DOUBLE(Types.DOUBLE, "DOUBLE") //
-    , DECIMAL(Types.DECIMAL, "DECIMAL") //
-    , DATE(Types.DATE, "DATE") //
-    , TIME(Types.TIME, "TIME") //
-    , TIMESTAMP(Types.TIMESTAMP, "TIMESTAMP") //
-    , BIT(Types.BIT, "BIT") //
-    , LONGVARCHAR(Types.LONGVARCHAR, "LONGVARCHAR") //
-    , BOOLEAN(Types.BOOLEAN, "BOOLEAN") //
-    , BLOB(Types.BLOB, "BLOB")//
-    , BINARY(Types.BINARY, "BINARY")//
-    , LONGVARBINARY(Types.LONGVARBINARY, "LONGVARBINARY")//
-    , VARBINARY(Types.VARBINARY, "VARBINARY");
+    CHAR(Types.CHAR, "CHAR", EndTypeVal.STRING) //
+    , LONGNVARCHAR(Types.LONGNVARCHAR, "LONGNVARCHAR", EndTypeVal.STRING) //
+    , NVARCHAR(Types.NVARCHAR, "NVARCHAR", EndTypeVal.STRING) //
+    , REAL(Types.REAL, "REAL", EndTypeVal.DECIMAL) //
+    , CLOB(Types.CLOB, "CLOB", EndTypeVal.STRING) //
+    , NUMERIC(Types.NUMERIC, "NUMERIC", EndTypeVal.DECIMAL) //
+    , VARCHAR(Types.VARCHAR, "VARCHAR", EndTypeVal.STRING) //
+    , INTEGER(Types.INTEGER, "INTEGER", EndTypeVal.INTEGER) //
+    , TINYINT(Types.TINYINT, "TINYINT", EndTypeVal.BYTE) //
+    // 无本体数据类型语义，endType 置 null（消费侧 EndType.parse(val, true, false) 对 null 安全返回 null）
+    , OTHER(Types.OTHER, "OTHER", null) //
+    , SMALLINT(Types.SMALLINT, "SMALLINT", EndTypeVal.INTEGER) //
+    , BIGINT(Types.BIGINT, "BIGINT", EndTypeVal.INTEGER) //
+    , FLOAT(Types.FLOAT, "FLOAT", EndTypeVal.DECIMAL) //
+    , DOUBLE(Types.DOUBLE, "DOUBLE", EndTypeVal.DECIMAL) //
+    , DECIMAL(Types.DECIMAL, "DECIMAL", EndTypeVal.DECIMAL) //
+    , DATE(Types.DATE, "DATE", EndTypeVal.TIME) //
+    , TIME(Types.TIME, "TIME", EndTypeVal.TIME) //
+    , TIMESTAMP(Types.TIMESTAMP, "TIMESTAMP", EndTypeVal.TIME) //
+    , BIT(Types.BIT, "BIT", EndTypeVal.BOOLEAN) //
+    , LONGVARCHAR(Types.LONGVARCHAR, "LONGVARCHAR", EndTypeVal.STRING) //
+    , BOOLEAN(Types.BOOLEAN, "BOOLEAN", EndTypeVal.BOOLEAN) //
+    , BLOB(Types.BLOB, "BLOB", EndTypeVal.BLOB)//
+    , BINARY(Types.BINARY, "BINARY", EndTypeVal.BLOB)//
+    , LONGVARBINARY(Types.LONGVARBINARY, "LONGVARBINARY", EndTypeVal.BLOB)//
+    , VARBINARY(Types.VARBINARY, "VARBINARY", EndTypeVal.BLOB);
 
 
     final int type;
     final String literia;
+    /**
+     * 对应本体数据类型端类型的 val 常量（见 {@link EndTypeVal}），
+     * tis-plugin 侧经 {@code IEndTypeGetter.EndType.parse(endType, true, false)} 解析回枚举
+     */
+    public final String endType;
 
     public static JDBCTypes parse(int type) {
         return parse(type, true);
     }
+
 
     public static JDBCTypes parse(int type, boolean validateMatch) {
         for (JDBCTypes t : JDBCTypes.values()) {
@@ -73,9 +80,10 @@ public enum JDBCTypes {
 
     }
 
-    private JDBCTypes(int type, String literia) {
+    private JDBCTypes(int type, String literia, String endType) {
         this.type = type;
         this.literia = literia;
+        this.endType = endType;
     }
 
     public int getType() {

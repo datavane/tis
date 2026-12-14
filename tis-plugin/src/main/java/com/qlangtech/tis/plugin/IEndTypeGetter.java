@@ -24,6 +24,7 @@ import com.qlangtech.tis.extension.impl.EnumFieldMode;
 import com.qlangtech.tis.extension.impl.IOUtils;
 import com.qlangtech.tis.manage.common.IEnumTypeSer;
 import com.qlangtech.tis.plugin.annotation.EnumFormFieldType;
+import com.qlangtech.tis.plugin.ds.EndTypeVal;
 import com.qlangtech.tis.plugin.ontology.OntologyType;
 import org.apache.commons.lang3.StringUtils;
 
@@ -284,18 +285,18 @@ public interface IEndTypeGetter {
          * data type for ontology
          * @see OntologyType
          */
-        , DataTypeString("type_string", EndTypeCategory.DataType, true) //
-        , DataTypeInteger("type_integer", EndTypeCategory.DataType, true) //
-        , DataTypeTime("type_time", EndTypeCategory.DataType, true) //
-        , DataTypeBoolean("type_boolean", EndTypeCategory.DataType, true) //
-        , DataTypeByte("type_byte", EndTypeCategory.DataType, true)//
-        , DataTypeDecimal("type_decimal", EndTypeCategory.DataType, true)//
-        , DataTypeArray("type_array", EndTypeCategory.DataType, true)//
-        , DataTypeStruct("type_struct", EndTypeCategory.DataType, true)//
-        , DataTypeBlob("type_blob", EndTypeCategory.DataType, true)//
+        , DataTypeString(EndTypeVal.STRING, EndTypeCategory.DataType, true) //
+        , DataTypeInteger(EndTypeVal.INTEGER, EndTypeCategory.DataType, true) //
+        , DataTypeTime(EndTypeVal.TIME, EndTypeCategory.DataType, true) //
+        , DataTypeBoolean(EndTypeVal.BOOLEAN, EndTypeCategory.DataType, true) //
+        , DataTypeByte(EndTypeVal.BYTE, EndTypeCategory.DataType, true)//
+        , DataTypeDecimal(EndTypeVal.DECIMAL, EndTypeCategory.DataType, true)//
+        , DataTypeArray(EndTypeVal.ARRAY, EndTypeCategory.DataType, true)//
+        , DataTypeStruct(EndTypeVal.STRUCT, EndTypeCategory.DataType, true)//
+        , DataTypeBlob(EndTypeVal.BLOB, EndTypeCategory.DataType, true)//
         // 地理相关
-        , DataTypeGeo("type_geo", EndTypeCategory.DataType, true)//
-        , DataTypeVector("type_vector", EndTypeCategory.DataType, true)//
+        , DataTypeGeo(EndTypeVal.GEO, EndTypeCategory.DataType, true)//
+        , DataTypeVector(EndTypeVal.VECTOR, EndTypeCategory.DataType, true)//
 
         , Shared("shared", EndTypeCategory.Ontology, true)//
         , OntologyLink("ontology-link", EndTypeCategory.Ontology, true)//

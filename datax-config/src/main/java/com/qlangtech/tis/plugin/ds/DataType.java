@@ -26,6 +26,7 @@ import org.apache.commons.lang3.StringUtils;
 import javax.xml.crypto.Data;
 import java.io.Serializable;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -54,6 +55,12 @@ public class DataType implements Serializable, Cloneable {
     private final int columnSize;
     private final boolean unsigned;
 
+    /**
+     * endType 枚举缓存用
+     */
+    private transient Object _endType;
+
+
     // decimal 的小数位长度
     private Integer decimalDigits = -1;
 
@@ -72,6 +79,27 @@ public class DataType implements Serializable, Cloneable {
     @JSONField(serialize = false)
     public final JDBCTypes getJdbcType() {
         return this.type;
+    }
+
+    /**
+     * 取得列类型对应的端类型，解析结果缓存在实例上（同一 DataType 实例解析幂等，避免重复
+     * {@code EndType.parse} 线性扫描）。
+     * <p>
+     * {@link JDBCTypes#OTHER} 无本体数据类型语义（{@code endType == null}），直接短路返回 null，
+     * 不进 parser 也不缓存；调用方（如 {@code UDFDefinition.colsCandidate}）需容忍 null。
+     *
+     * @param endTypeParser 端类型解析函数， tis-plugin 侧传 {@code IEndTypeGetter.EndType::parse}
+     * @param endTypeClazz  期望的端类型 Class（datax-config 不依赖 tis-plugin，经 cast 还原类型）
+     */
+    public <T> T getEndType(Function<String, T> endTypeParser, Class<T> endTypeClazz) {
+        if (this._endType == null) {
+            String val = this.getJdbcType().endType;
+            if (StringUtils.isEmpty(val)) {
+                throw new IllegalStateException("getJdbcType().endType can not be empty");
+            }
+            this._endType = endTypeParser.apply(val);
+        }
+        return endTypeClazz.cast(this._endType);
     }
 
     public DataType(JDBCTypes type) {
