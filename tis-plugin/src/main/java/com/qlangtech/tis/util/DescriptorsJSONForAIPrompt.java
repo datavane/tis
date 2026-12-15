@@ -70,7 +70,24 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
     public static final String MCP_TOOL_INSTALL_PLUGIN = "install_plugin";
 
     public static Pair<DescriptorsMeta, DescriptorsJSONForAIPrompt> desc(DescribableImpl pluginImpl) {
-        DescriptorsJSONForAIPrompt aiPrompt = new DescriptorsJSONForAIPrompt(pluginImpl.getImplDesc(), pluginImpl);
+        return desc(pluginImpl, false);
+    }
+
+    /**
+     * lean 模式：过滤 required 且有默认值的属性（LLM 无需决策，执行端取默认值；
+     * 且避免 template 之类的大段默认值内容内联进 schema 撑爆产物）。
+     *
+     * <p>仅适用于"产物只喂 LLM 参考、实例经真实表单/UI 构建"的消费方（如 e2e schema 采集）。
+     * <b>MCP/AI 向导等无头构建链路不可开启</b>——LLM structured output 不会主动应用 default，
+     * {@link com.qlangtech.tis.extension.Descriptor#newInstance} 对缺失 required 键直接抛异常
+     * （无 dftVal 物化兜底），过滤后 LLM 输出缺键会炸构建。
+     *
+     * @param leanDefaultedRequired true: 生成 schema 时跳过 required 且 dftVal 非空的属性
+     */
+    public static Pair<DescriptorsMeta, DescriptorsJSONForAIPrompt> desc(DescribableImpl pluginImpl
+            , boolean leanDefaultedRequired) {
+        DescriptorsJSONForAIPrompt aiPrompt =
+                new DescriptorsJSONForAIPrompt(pluginImpl.getImplDesc(), pluginImpl, leanDefaultedRequired);
         return Pair.of(aiPrompt.getDescriptorsJSON(), aiPrompt);
     }
 
@@ -80,6 +97,7 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
     private Map<Class<? extends Descriptor>, DescribableImpl> descFieldsRegister = Maps.newHashMap();
     private final BiConsumer<TISJsonSchema.Builder, Descriptor> afterPropertiesAdded;
     private final BiFunction<AttrVal, TISJsonSchema.AddedProperty, Boolean> addedPropertyProc;
+    private final boolean leanDefaultedRequired;
 
     public static class AISchemaAttrVal extends AttrVal {
         private final String fieldKey;
@@ -130,15 +148,29 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
          * Boolean true:跳过AddedProperty后续处理
          */
         private final BiFunction<AttrVal, TISJsonSchema.AddedProperty, Boolean> addedPropertyProc;
+        /**
+         * lean 模式：过滤 required 且有默认值的属性，见
+         * {@link DescriptorsJSONForAIPrompt#desc(DescribableImpl, boolean)}
+         */
+        private final boolean leanDefaultedRequired;
 
         public AISchemaDescriptorsMeta(boolean rootDesc,
                                        BiConsumer<TISJsonSchema.Builder, Descriptor> afterPropertiesAdded
                 , BiFunction<AttrVal, TISJsonSchema.AddedProperty, Boolean> addedPropertyProc
         ) {
+            this(rootDesc, afterPropertiesAdded, addedPropertyProc, false);
+        }
+
+        public AISchemaDescriptorsMeta(boolean rootDesc,
+                                       BiConsumer<TISJsonSchema.Builder, Descriptor> afterPropertiesAdded
+                , BiFunction<AttrVal, TISJsonSchema.AddedProperty, Boolean> addedPropertyProc
+                , boolean leanDefaultedRequired
+        ) {
             super(rootDesc);
             this.afterPropertiesAdded = Objects.requireNonNull(afterPropertiesAdded, "afterPropertiesAdded can not be"
                     + " null");
             this.addedPropertyProc = Objects.requireNonNull(addedPropertyProc, "addedPropertyProc can not be null");
+            this.leanDefaultedRequired = leanDefaultedRequired;
         }
 
         @Override
@@ -175,7 +207,7 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
             } else {
                 schemaBuilder.addObjectProperty(PLUGIN_EXTENSION_VALS, (inner) -> {
                     addProps2Builder(descriptor, descJson, inner, Objects.requireNonNull(this.addedPropertyProc,
-                            "addedPropertyProc can not be null"));
+                            "addedPropertyProc can not be null"), this.leanDefaultedRequired);
                 });
             }
 
@@ -328,6 +360,18 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
                 , JSONObject descJson, TISJsonSchema.Builder inner
                 , BiFunction<AttrVal, TISJsonSchema.AddedProperty, Boolean> skipAddedPropertyProc
         ) {
+            addProps2Builder(descriptor, descJson, inner, skipAddedPropertyProc, false);
+        }
+
+        /**
+         * @param leanDefaultedRequired lean 模式：跳过 required 且 dftVal 非空的属性，
+         *                              见 {@link DescriptorsJSONForAIPrompt#desc(DescribableImpl, boolean)}
+         */
+        public static void addProps2Builder(Descriptor descriptor
+                , JSONObject descJson, TISJsonSchema.Builder inner
+                , BiFunction<AttrVal, TISJsonSchema.AddedProperty, Boolean> skipAddedPropertyProc
+                , boolean leanDefaultedRequired
+        ) {
             final JSONArray attrs = Objects.requireNonNull(descJson.getJSONArray(KEY_SCHEMA_FIELDS_ATTRS),
                     KEY_SCHEMA_FIELDS_ATTRS + " relevant attrs can not be null");
 
@@ -343,6 +387,14 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
                     //  FormFieldType fieldType = pt.formField.type();
                     Validator[] validators = pt.formField.validate();
                     TISJsonSchema.FieldType schemaFieldType = pt.schemaFieldType();
+
+                    // dftVal 求值上提（template 之类是懒加载方法引用，避免过滤判断与 setDefault 双重解析）
+                    Object dft = pt.dftVal();
+                    // lean 模式：required 且有默认值的属性不进 schema——LLM 无需决策，执行端取默认值；
+                    // 无头构建链路（未做 dftVal 物化）不可开启，见 desc(pluginImpl,lean) javadoc
+                    if (leanDefaultedRequired && pt.isInputRequired() && dft != null) {
+                        return;
+                    }
 
                     StringBuilder helpContent = new StringBuilder();
                     if (pt.extraProp != null) {
@@ -362,7 +414,6 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
                     if (promptEnhance != null) {
                         helpContent.append("\n").append(promptEnhance.prompt());
                     }
-                    Object dft = pt.dftVal();
                     if (dft != null) {
                         // 但 Qwen 的 structured output 功能目前（截至 2026 年）并不会自动读取并应用 default 值。它只保证输出结构符合
                         // schema（字段存在、类型正确、enum/pattern 合规），但不会主动填充默认值。
@@ -456,11 +507,17 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
 
 
     public DescriptorsJSONForAIPrompt(Descriptor<T> descriptor, DescribableImpl pluginImpl) {
+        this(descriptor, pluginImpl, false);
+    }
+
+    public DescriptorsJSONForAIPrompt(Descriptor<T> descriptor, DescribableImpl pluginImpl
+            , boolean leanDefaultedRequired) {
         super(descriptor);
         this.descFieldsRegister.put(descriptor.getClass(), pluginImpl);
         this.afterPropertiesAdded = ((builder, descriptor1) -> {
         });
         this.addedPropertyProc = (attrVal, addedProp) -> false;
+        this.leanDefaultedRequired = leanDefaultedRequired;
     }
 
     public DescriptorsJSONForAIPrompt(Collection<Descriptor<T>> collection, boolean rootDesc) {
@@ -472,9 +529,18 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
                                       BiConsumer<TISJsonSchema.Builder, Descriptor> afterPropertiesAdded
             , BiFunction<AttrVal, TISJsonSchema.AddedProperty, Boolean> addedPropertyProc
     ) {
+        this(collection, rootDesc, afterPropertiesAdded, addedPropertyProc, false);
+    }
+
+    public DescriptorsJSONForAIPrompt(Collection<Descriptor<T>> collection, boolean rootDesc,
+                                      BiConsumer<TISJsonSchema.Builder, Descriptor> afterPropertiesAdded
+            , BiFunction<AttrVal, TISJsonSchema.AddedProperty, Boolean> addedPropertyProc
+            , boolean leanDefaultedRequired
+    ) {
         super(collection, rootDesc);
         this.afterPropertiesAdded = afterPropertiesAdded;
         this.addedPropertyProc = addedPropertyProc;
+        this.leanDefaultedRequired = leanDefaultedRequired;
     }
 
     public Map<Class<? extends Descriptor>, DescribableImpl> getFieldDescRegister() {
@@ -496,7 +562,8 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
 
     @Override
     protected DescriptorsMeta createDescriptorsMeta() {
-        return new AISchemaDescriptorsMeta(this.rootDesc, this.afterPropertiesAdded, this.addedPropertyProc);
+        return new AISchemaDescriptorsMeta(this.rootDesc, this.afterPropertiesAdded
+                , this.addedPropertyProc, this.leanDefaultedRequired);
     }
 
     @Override
