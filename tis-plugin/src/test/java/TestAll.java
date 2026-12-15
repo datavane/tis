@@ -44,6 +44,7 @@ import org.junit.runners.Suite;
         com.qlangtech.tis.plugin.datax.TestCreateDDL.class,
         com.qlangtech.tis.plugin.datax.doris.TestDorisSelectedTab.class,
         com.qlangtech.tis.plugin.datax.format.guesstype.TestTargetTabsEntities.class,
+        com.qlangtech.tis.plugin.datax.transformer.TestManipuldateProcessBizEnvelope.class,
         com.qlangtech.tis.plugin.ds.TestDataSourceFactory.class,
         com.qlangtech.tis.plugin.k8s.TestK8sImage.class,
         com.qlangtech.tis.plugin.license.TestTISLicense.class,
