@@ -437,7 +437,12 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
                     for (Validator validator : validators) {
                         for (ValidateRule rule : validator.rules) {
                             if (rule.pattern != null) {
-                                addedProperty.setPattern(rule.pattern);
+                                // JSON Schema 规范中 pattern 仅对 string 类型生效。非 string 字段
+                                // （如 Boolean 属性误挂 Validator.identity，splitPk 即此例）输出 pattern
+                                // 会产生自相矛盾的 schema，误导 AI 按字符串语义填充该字段值。
+                                if (schemaFieldType == TISJsonSchema.FieldType.String) {
+                                    addedProperty.setPattern(rule.pattern);
+                                }
                                 break allValidator;
                             }
                         }
