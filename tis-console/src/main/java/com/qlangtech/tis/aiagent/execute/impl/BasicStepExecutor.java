@@ -156,7 +156,6 @@ public abstract class BasicStepExecutor implements StepExecutor {
     DescriptorsJSONForAIPrompt.AISchemaDescriptorsMeta descriptorsMeta =
       (DescriptorsJSONForAIPrompt.AISchemaDescriptorsMeta) desc.getLeft();
 
-
     for (Map.Entry<String, Pair<TISJsonSchema, Descriptor>> entry : descriptorsMeta.descSchemaRegister.entrySet()) {
       // 需要遍历他的所有属性如果有需要创建的属性插件需要先创建
       AttrValMap attrValMap = getPluginPostAttrValMap(context, userInput, endType, entry, llmProvider);
@@ -184,7 +183,6 @@ public abstract class BasicStepExecutor implements StepExecutor {
       } catch (Exception e) {
         throw new RuntimeException("descriptor:" + attrValMap.descriptor.getId(), e);
       }
-
 
       return attrValMap;
     }
@@ -263,7 +261,6 @@ public abstract class BasicStepExecutor implements StepExecutor {
       throw new IllegalArgumentException("param userInput can not be empty");
     }
 
-
     try (InputStream prompt = PluginInstanceCreateExecutor.class.getResourceAsStream(
       "describe_table_extraction_prompt.md")) {
 
@@ -288,7 +285,6 @@ public abstract class BasicStepExecutor implements StepExecutor {
     }
 
   }
-
 
   /**
    * 生成依赖应用，例如MysqlDataXReader中依赖的 mysqlDataSource
@@ -381,7 +377,7 @@ public abstract class BasicStepExecutor implements StepExecutor {
       pluginVals = validateAttrValMap(plan, context, candidatePlugin.getHetero(), pluginVals, Optional.empty(),
         this.executeComplementWhenInvalidate);
 
-      Optional<Describable> existPlugin = this.findExistPlugin(candidatePlugin, pluginVals, existOpts);
+      Optional<Describable> existPlugin = pluginVals.findExistPlugin(candidatePlugin, existOpts);
       if (existPlugin.isPresent()) {
         // 发现属性内容一致的已有实例，直接复用
         IdentityName foundExist = (IdentityName) existPlugin.get();
@@ -427,32 +423,6 @@ public abstract class BasicStepExecutor implements StepExecutor {
       propsImplRefsVals.put(e.getKey(), pluginRef);
     }
     return propsImplRefsVals;
-  }
-
-  private <OPTION extends IdentityName> Optional<Describable> findExistPlugin(PluginExtraProps.CandidatePlugin candidatePlugin, AttrValMap pluginVals, List<OPTION> existOpts) throws Exception {
-    // 遍历已经存在的所有实例
-    IPluginEnum hetero = candidatePlugin.getHetero();
-    for (IdentityName option : existOpts) {
-      Describable plugin = (Describable) hetero.findPlugin(candidatePlugin, option);
-      if (plugin == null) {
-        continue;
-      }
-      // plugin 是否和 pluginVals 相等？
-      if (!StringUtils.equals(plugin.getClass().getName(), pluginVals.descriptor.clazz.getName())) {
-        continue;
-      }
-
-      PluginEqualResult equalResult = null;
-      if ((equalResult = pluginVals.getAttrVals().isPluginEqual(plugin)).isEqual()) {
-        if (!(plugin instanceof IdentityName)) {
-          throw new IllegalStateException("plugin:" + plugin.getClass().getName() + " must be type of " + IdentityName.class.getSimpleName());
-        }
-        return Optional.of(plugin);
-      }
-      // equalResult.printUnEqualStack();
-    }
-
-    return Optional.empty();
   }
 
   /**
@@ -532,7 +502,6 @@ public abstract class BasicStepExecutor implements StepExecutor {
 
     RequestKey requestId = RequestKey.create();// "plugin_select_" + System.currentTimeMillis();
 
-
     String prompt = String.format("请选择 %s 字段的插件实现版本", fieldName);
     //    context.sendMessage(prompt);
     /************************************************************************
@@ -608,7 +577,6 @@ public abstract class BasicStepExecutor implements StepExecutor {
             propertyTypes.get(fieldError.getFieldName()), "prop" + ":" + fieldError.getFieldName() + " relevant " +
               "PropertyType can not be null");
 
-
           if (pt.isDescribable()) {
             String pluginImpl = PropertyType.getPluginImpl(attrVals.getAttrVal(fieldError.getFieldName()));
             Descriptor fieldDesc = TIS.get().getDescriptor(pluginImpl);
@@ -679,7 +647,6 @@ public abstract class BasicStepExecutor implements StepExecutor {
 
     pluginVals = validateAttrValMap(hetero, plan, context, Optional.ofNullable(pluginCtx.getTISDataXName()),
       pluginVals);
-
 
     return savePlugin(hetero, ctx, pluginCtx, pluginMetaMeta, pluginVals);
   }

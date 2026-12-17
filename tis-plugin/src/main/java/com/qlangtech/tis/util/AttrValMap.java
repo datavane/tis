@@ -22,17 +22,22 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.google.common.collect.Lists;
+import com.qlangtech.tis.IPluginEnum;
 import com.qlangtech.tis.TIS;
+import com.qlangtech.tis.extension.Describable;
 import com.qlangtech.tis.extension.Descriptor;
 import com.qlangtech.tis.extension.Descriptor.PostFormVals;
 import com.qlangtech.tis.extension.PluginFormProperties;
 import com.qlangtech.tis.extension.SubFormFilter;
 import com.qlangtech.tis.extension.impl.PropValRewrite;
 import com.qlangtech.tis.extension.impl.PropertyType;
+import com.qlangtech.tis.extension.util.PluginExtraProps;
 import com.qlangtech.tis.lang.TisException;
+import com.qlangtech.tis.plugin.IdentityName;
 import com.qlangtech.tis.runtime.module.misc.FormVaildateType;
 import com.qlangtech.tis.runtime.module.misc.IControlMsgHandler;
 import com.qlangtech.tis.util.impl.AttrVals;
+import com.qlangtech.tis.util.impl.PluginEqualResult;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 
@@ -342,6 +347,61 @@ public class AttrValMap {
 
     public AttrVals getAttrVals() {
         return this.attrValMap;
+    }
+
+    /**
+     * 在本封装属性值与既存插件实例之间做「等价复用」判定（自 {@code BasicStepExecutor#findExistPlugin} 迁入）。
+     *
+     * <p>判定为“相等”须同时满足以下两个条件：
+     * <ol>
+     *   <li><b>实现类型一致</b>：既存实例的 Java 类全限定名必须与本次提交实例的
+     *       {@code descriptor.clazz} 完全相同（严格 {@link StringUtils#equals} 比对，
+     *       不考虑继承关系，即子类实例不会被误判为父类配置的等价物）；</li>
+     *   <li><b>属性内容一致</b>：通过 {@link AttrVals#isPluginEqual(Describable)} 逐字段比对——
+     *       遍历 descriptor 上所有可用的表单属性（跳过 identity 主键字段），
+     *       普通字段按字符串值比对；嵌套 Describable 字段则递归下钻继续比对，
+     *       任一字段不等即整体判不等。比对明细可通过 {@link PluginEqualResult#printUnEqualStack()} 输出。</li>
+     * </ol>
+     *
+     * <p>注意：identity 主键字段不参与相等性判定，也就是说即使新提交实例的名称与既存实例不同，
+     * 只要类型与其余属性值完全一致，仍会被判定为可复用。
+     *
+     * @param candidatePlugin 待创建插件对应的候选描述（含扩展点类型、hetero 枚举、目标插件描述等元信息）
+     * @param existOpts       当前系统中已存在的同扩展点实例的标识列表（如既存的所有数据源实例名），
+     *                        作为比对遍历的候选集
+     * @param <OPTION>        既存实例标识元素的类型，须实现 {@link IdentityName}
+     * @return 比对命中的既存实例（供调用方取其 identityValue 复用）；没有任何既存实例与提交内容一致时返回
+     * {@link Optional#empty()}，由调用方走正常的新建持久化流程
+     * @throws Exception 加载既存插件实例（{@link IPluginEnum#findPlugin}）过程中可能抛出的异常
+     */
+    public <OPTION extends IdentityName> Optional<Describable> findExistPlugin(
+            PluginExtraProps.CandidatePlugin candidatePlugin, List<OPTION> existOpts) throws Exception {
+        // 遍历已经存在的所有实例
+        IPluginEnum hetero = candidatePlugin.getHetero();
+        for (IdentityName option : existOpts) {
+            // 按标识逐个加载已落盘的插件实例，加载失败/不存在时返回 null 则跳过
+            Describable plugin = (Describable) hetero.findPlugin(candidatePlugin, option);
+            if (plugin == null) {
+                continue;
+            }
+            // plugin 是否和 pluginVals 相等？
+            // 第一道闸：实现类必须严格同类（全限定名相同），不同子类实现之间不可互相替代
+            if (!StringUtils.equals(plugin.getClass().getName(), this.descriptor.clazz.getName())) {
+                continue;
+            }
+            // 第二道闸：逐字段属性值比对（跳过 identity 字段，嵌套 Describable 递归比对）
+            PluginEqualResult equalResult = this.getAttrVals().isPluginEqual(plugin);
+            if (equalResult.isEqual()) {
+                if (!(plugin instanceof IdentityName)) {
+                    throw new IllegalStateException("plugin:" + plugin.getClass().getName()
+                            + " must be type of " + IdentityName.class.getSimpleName());
+                }
+                return Optional.of(plugin);
+            }
+            // equalResult.printUnEqualStack();
+        }
+
+        return Optional.empty();
     }
 
     /**
