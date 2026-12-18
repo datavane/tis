@@ -160,6 +160,7 @@ TIS基于数据库元数据信息自动生成Flink-SQL脚本,您没看错全部�
 - TIS 插件功能脚手架 [https://github.com/qlangtech/tis-archetype-plugin](https://github.com/qlangtech/tis-archetype-plugin)
 - Chunjun [https://github.com/qlangtech/chunjun](https://github.com/qlangtech/chunjun)
 - TIS Docs Manager [https://github.com/qlangtech/tis-doc](https://github.com/qlangtech/tis-doc)
+- Automated end-to-end testing for TIS [https://github.com/qlangtech/tis-e2e-test](https://github.com/qlangtech/tis-e2e-test)
 - 扩展Debezium [qlangtech/debezium](https://github.com/qlangtech/debezium)
 - 扩展Flink-CDC [qlangtech/flink-cdc](https://github.com/qlangtech/flink-cdc)
 - 借鉴StreamPark 任务状态监控机制 [apache/streampark](https://github.com/apache/streampark)
