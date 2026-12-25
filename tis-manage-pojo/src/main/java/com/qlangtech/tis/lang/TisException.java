@@ -55,7 +55,7 @@ import java.util.regex.Pattern;
  * @create: 2020-07-23 18:56
  */
 public class TisException extends RuntimeException {
-    private final Optional<ErrorValue> errCode;
+    public final Optional<ErrorValue> errCode;
     private PayloadLink payloadLink;
 
     private static class RemoveDataxWorkerForward implements Function<BasicRundata, String[]> {
