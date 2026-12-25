@@ -145,6 +145,29 @@ public class TestPluginAndCfgsSnapshot {
 //        Assert.assertTrue(CollectionUtils.isNotEmpty(pluginMetas));
     }
 
+    /**
+     * 离线节点（console 进程内嵌 DAG / 自包含 dataDir 的执行器）不执行在线同步：
+     * remote 快照即使声明了本地缺失的插件也直接跳过——不发起任何中心仓库请求，
+     * 也不会触发「none of plugins need to be synchronized has been downloaded successfully」防呆
+     */
+    @Test
+    public void testSynchronizTpisAndConfsSkipWhenOffline() throws Exception {
+        // @Before 已设离线态（notFetchFromCenterRepository=true）
+        PluginAndCfgsSnapshot remote = new PluginAndCfgsSnapshot(datax, StoreResourceType.DataApp
+                , java.util.Collections.emptyMap(), new IPluginMetasInfo() {
+            @Override
+            public Set<PluginMeta> getMetas() {
+                // 模拟 console 本地目录未安装的插件（在线运行时该场景会被防呆拦截）
+                return Sets.newHashSet(new PluginMeta("tis-ds-mysql-v5-plugin", "5.2.0-SNAPSHOT"
+                        , Optional.empty(), 1L));
+            }
+        }, 1L, null);
+        PluginAndCfgsSnapshot local = new PluginAndCfgsSnapshot(datax, StoreResourceType.DataApp
+                , java.util.Collections.emptyMap(), new IPluginMetasInfo() {
+        }, 0L, null);
 
+        // 离线门禁：直接跳过，同步全程零网络请求
+        remote.synchronizTpisAndConfs(local, Optional.empty());
+    }
 
 }

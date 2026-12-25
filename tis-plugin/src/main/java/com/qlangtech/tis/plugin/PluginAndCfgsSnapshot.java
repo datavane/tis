@@ -522,6 +522,14 @@ public class PluginAndCfgsSnapshot {
      */
     public void synchronizTpisAndConfs(PluginAndCfgsSnapshot localSnaphsot,
                                        Optional<PluginAndCfgsSnapshot> cacheSnaphsot) throws Exception {
+        if (CenterResource.notFetchFromCenterRepository()) {
+            // 离线运行（console 进程自身内嵌 DAG / 自包含 dataDir 的执行器）：本地 dataDir 即插件与
+            // 配置的唯一来源，在线同步全部空转，直接跳过；不在此处拦截会让任务被下方「全部下载失败」
+            // 防呆误杀（本地缺插件时）
+            logger.info("node runs offline({}=true), skip synchronize plugin tpis and confs"
+                    , CenterResource.KEY_notFetchFromCenterRepository);
+            return;
+        }
         synchronized (TIS.class) {
             logger.info("start synchronizTpisAndConfs,cacheSnaphsot.isPresent():" + cacheSnaphsot.isPresent() + ",TIS"
                     + ".initialized:" + TIS.initialized);
