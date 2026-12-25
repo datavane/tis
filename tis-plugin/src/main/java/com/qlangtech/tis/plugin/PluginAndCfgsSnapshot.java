@@ -613,10 +613,26 @@ public class PluginAndCfgsSnapshot {
         Set<PluginMeta> result = getShallUpdatePluginMeta(localSnaphsot, updateTpisLogger);
 
         int copyCount = 0;
+        List<String> failedPlugins = Lists.newArrayList();
         for (PluginMeta update : result) {
             if (update.copyFromRemote(Collections.emptyList(), true, true)) {
                 copyCount++;
+            } else {
+                failedPlugins.add(update.getPluginPackageName());
             }
+        }
+
+        // 需要更新的插件一个都没下载成功：放行只会在 PluginManager 初始化深处抛出误导性的
+        // "have not found any plugin"，在这里把根因（离线标记 / 中心仓库缺文件）直接暴露出来
+        if (!result.isEmpty() && copyCount == 0) {
+            String urlSample = CenterResource.getPathURL(
+                    Config.SUB_DIR_LIBS + "/" + Config.KEY_TIS_PLUGIN_ROOT + "/" + failedPlugins.get(0)).toString();
+            throw new IllegalStateException("none of " + result.size() + " plugins need to be synchronized has been "
+                    + "downloaded successfully from center repository, e.g.:" + urlSample + " ,failed plugins:"
+                    + StringUtils.join(failedPlugins, ",")
+                    + "\npossible causes: 1) node runs offline with system property '-D"
+                    + CenterResource.KEY_notFetchFromCenterRepository + "=true' but plugins are not pre-seeded in local dir;"
+                    + " 2) center repository is unreachable or does not contain the plugin packages");
         }
 
         updateTpisLogger.append("success synchronized files count:" + copyCount).append("\n");
