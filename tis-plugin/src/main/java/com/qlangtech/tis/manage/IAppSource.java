@@ -30,11 +30,17 @@ import com.qlangtech.tis.plugin.IdentityName;
 import com.qlangtech.tis.plugin.KeyedPluginStore;
 import com.qlangtech.tis.plugin.PluginStore;
 import com.qlangtech.tis.datax.StoreResourceType;
+import com.qlangtech.tis.dao.ICommonDAOContext;
 import com.qlangtech.tis.plugin.StoreResourceTypeGetter;
 import com.qlangtech.tis.plugin.datax.transformer.RecordTransformerRules;
+import com.qlangtech.tis.manage.common.Config;
 import com.qlangtech.tis.util.IPluginContext;
+import com.qlangtech.tis.workflow.pojo.WorkFlowBuildHistoryCriteria;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang.StringUtils;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.Collections;
 import java.util.Optional;
 
@@ -76,6 +82,86 @@ public interface IAppSource extends Describable<IAppSource>, StoreResourceTypeGe
         DataxReader.cleanPluginStoreCache(context, false, appName.getPipelineName());
         DataxWriter.cleanPluginStoreCache(context, appName);
         RecordTransformerRules.cleanPluginStoreCache(context, appName);
+    }
+
+    /**
+     * 删除数据管道的全部相关资源（一次事务性删除单元）
+     * <pre>
+     * 1. 增量配置脚本目录、DataX 配置目录移入 .trash 垃圾箱
+     * 2. 删除构建历史、application 数据库记录
+     * 3. 清理插件 store 缓存
+     * 4. 删除成功后清空垃圾箱；任何一步失败则将垃圾箱中目录还原到原位置并抛出异常
+     * </pre>
+     * 前置校验（例如增量实例是否存续，参见
+     * {@link com.qlangtech.tis.plugin.incr.IncrStreamFactory#assertNoActiveInstance}）
+     * 由调用方自行把握。
+     * <p>
+     * 目录拼接方式参考 com.qlangtech.tis.manage.common.incr.StreamContextConstant
+     * （该类在 tis-sql-parser 模块中，本模块未依赖，故就地复刻目录常量）
+     *
+     * @param pluginContext
+     * @param daoContext
+     * @param pipelineName
+     * @param appId
+     * @see com.qlangtech.tis.coredefine.module.action.DataxAction#doDeleteDatax
+     */
+    static void deletePipelineResources(IPluginContext pluginContext, ICommonDAOContext daoContext,
+                                        String pipelineName, Integer appId) throws IOException {
+        boolean deleteSuccess = false;
+        File scriptRootDir = null;
+        File scriptDirTrash = null;
+        File dataXDir = null;
+        File dataXDirTrash = null;
+        try {
+            final String DIR_STREAMS_SCRIPT = "streamscript";
+            final String KEY_DIR_TRASH_NAME = ".trash";
+            // 增量配置脚本目录移入垃圾箱
+            File metaCfgDir = Config.getMetaCfgDir();
+            scriptRootDir = new File(metaCfgDir, DIR_STREAMS_SCRIPT + "/" + pipelineName);
+            scriptDirTrash = new File(metaCfgDir, DIR_STREAMS_SCRIPT + "/" + KEY_DIR_TRASH_NAME + "/" + pipelineName);
+            if (scriptRootDir.exists()) {
+                FileUtils.moveDirectory(scriptRootDir, scriptDirTrash);
+            }
+
+            // DataX配置目录移入垃圾箱
+            KeyedPluginStore<IAppSource> appSource = getPluginStore(pluginContext, pipelineName);
+            dataXDir = appSource.getTargetFile().getFile().getParentFile();
+            dataXDirTrash = new File(dataXDir.getParentFile(), KEY_DIR_TRASH_NAME + "/" + pipelineName);
+            if (dataXDir.exists()) {
+                FileUtils.moveDirectory(dataXDir, dataXDirTrash);
+            }
+
+            // 删除构建历史记录
+            WorkFlowBuildHistoryCriteria historyCriteria = new WorkFlowBuildHistoryCriteria();
+            historyCriteria.createCriteria().andAppIdEqualTo(appId);
+            daoContext.getWorkflowDAOFacade().getWorkFlowBuildHistoryDAO().deleteByExample(historyCriteria);
+
+            // 删除管道数据库记录
+            daoContext.getApplicationDAO().deleteByPrimaryKey(appId);
+
+            // 清理插件 store 缓存
+            cleanAppSourcePluginStoreCache(pluginContext, DataXName.createDataXPipeline(pipelineName));
+            deleteSuccess = true;
+        } finally {
+            if (deleteSuccess) {
+                if (scriptDirTrash != null) {
+                    FileUtils.deleteDirectory(scriptDirTrash);
+                }
+                if (dataXDirTrash != null) {
+                    FileUtils.deleteDirectory(dataXDirTrash);
+                }
+            } else {
+                // 从垃圾箱恢复 恢复配置文件
+                restoreDirFromTrash(scriptDirTrash, scriptRootDir);
+                restoreDirFromTrash(dataXDirTrash, dataXDir);
+            }
+        }
+    }
+
+    private static void restoreDirFromTrash(File trashDir, File originDir) throws IOException {
+        if (trashDir != null && trashDir.exists() && originDir != null && !originDir.exists()) {
+            FileUtils.moveDirectory(trashDir, originDir);
+        }
     }
 
     static Optional<IAppSource> loadNullable(IPluginContext context, DataXName appName) {

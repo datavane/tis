@@ -79,12 +79,10 @@ import com.qlangtech.tis.manage.common.Option;
 import com.qlangtech.tis.manage.common.RunContext;
 import com.qlangtech.tis.manage.common.TisUTF8;
 import com.qlangtech.tis.manage.common.apps.IDepartmentGetter;
-import com.qlangtech.tis.manage.common.incr.StreamContextConstant;
 import com.qlangtech.tis.manage.common.valve.AjaxValve;
 import com.qlangtech.tis.manage.servlet.BasicServlet;
 import com.qlangtech.tis.manage.spring.aop.Func;
 import com.qlangtech.tis.plugin.IPluginTaggable;
-import com.qlangtech.tis.plugin.IRepositoryResource;
 import com.qlangtech.tis.plugin.KeyedPluginStore;
 import com.qlangtech.tis.plugin.annotation.IFieldValidator;
 import com.qlangtech.tis.plugin.annotation.Validator;
@@ -1035,62 +1033,22 @@ public class DataxAction extends BasicModule {
   @Func(value = PermissionConstant.DATAX_MANAGE)
   public void doDeleteDatax(Context context) throws Exception {
     AppDomainInfo appDomain = this.getAppDomain();
-    boolean deleteSuccess = false;
-    File dataXDir = null;
-    File scriptDootDirTrash = null;
-    File dataXDirTrash = null;
-    File scriptRootDir = null;
+    // 判断增量实例是否存在（状态查询本身失败时视同不存在放行：配置损坏的管道也允许删除清理）
+    IFlinkIncrJobStatus.State state = null;
     try {
-      // 判断增量实例是否存在
-      IFlinkIncrJobStatus.State state = null;
-      try {
-        IndexIncrStatus incrStatus = CoreAction.getIndexIncrStatus(this.getTISDataXName(), true);
-        state = incrStatus.getState();
-      } catch (Throwable e) {
-        logger.error(e.getMessage(), e);
-        state = IFlinkIncrJobStatus.State.NONE;
-      }
-      if (state != IFlinkIncrJobStatus.State.NONE) {
-        this.addErrorMessage(context, "增量实例存在，请先将其删除");
-        return;
-      }
-      //增量配置脚本移位置
-      scriptRootDir = StreamContextConstant.getStreamScriptRootDir(appDomain.getAppName());
-      scriptDootDirTrash = StreamContextConstant.getStreamScriptRootDir(appDomain.getAppName(), true).getFile();
-      if (scriptRootDir.exists()) {
-        FileUtils.moveDirectory(scriptRootDir, scriptDootDirTrash);
-      }
-
-      //DataX配置移动位置
-      IRepositoryResource appSource = IAppSource.getPluginStore(this, appDomain.getAppName());
-      dataXDir = appSource.getTargetFile().getFile().getParentFile();
-      dataXDirTrash = new File(dataXDir.getParentFile(),
-        StreamContextConstant.KEY_DIR_TRASH_NAME + "/" + appDomain.getAppName());
-      if (dataXDir.exists()) {
-        FileUtils.moveDirectory(dataXDir, dataXDirTrash);
-      }
-      WorkFlowBuildHistoryCriteria historyCriteria = new WorkFlowBuildHistoryCriteria();
-      historyCriteria.createCriteria().andAppIdEqualTo(appDomain.getAppid());
-      this.getWorkflowDAOFacade().getWorkFlowBuildHistoryDAO().deleteByExample(historyCriteria);
-
-      this.getApplicationDAO().deleteByPrimaryKey(appDomain.getAppid());
-      this.addActionMessage(context, "已经成功将数据通道'" + appDomain.getAppName() + "'删除");
-      IAppSource.cleanAppSourcePluginStoreCache(this, DataXName.createDataXPipeline(appDomain.getAppName()));
-      deleteSuccess = true;
-    } finally {
-      if (deleteSuccess) {
-        FileUtils.deleteDirectory(scriptDootDirTrash);
-        FileUtils.deleteDirectory(dataXDirTrash);
-      } else {
-        //从垃圾箱恢复 恢复配置文件
-        if (dataXDirTrash != null && dataXDirTrash.exists()) {
-          FileUtils.moveDirectory(dataXDirTrash, dataXDir);
-        }
-        if (scriptDootDirTrash != null && scriptDootDirTrash.exists()) {
-          FileUtils.moveDirectory(scriptDootDirTrash, scriptRootDir);
-        }
-      }
+      IndexIncrStatus incrStatus = CoreAction.getIndexIncrStatus(this.getTISDataXName(), true);
+      state = incrStatus.getState();
+    } catch (Throwable e) {
+      logger.error(e.getMessage(), e);
+      state = IFlinkIncrJobStatus.State.NONE;
     }
+    if (state != IFlinkIncrJobStatus.State.NONE) {
+      this.addErrorMessage(context, "增量实例存在，请先将其删除");
+      return;
+    }
+    // 管道资源删除事务单元：目录移垃圾箱、构建历史与管道记录删除、缓存清理（失败自动从垃圾箱还原）
+    IAppSource.deletePipelineResources(this, this, appDomain.getAppName(), appDomain.getAppid());
+    this.addActionMessage(context, "已经成功将数据通道'" + appDomain.getAppName() + "'删除");
   }
 
 

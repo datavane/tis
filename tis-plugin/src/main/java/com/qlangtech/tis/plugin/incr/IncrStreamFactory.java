@@ -26,6 +26,7 @@ import com.qlangtech.tis.datax.job.ServerLaunchToken;
 import com.qlangtech.tis.datax.job.ServerLaunchToken.FlinkClusterType;
 import com.qlangtech.tis.extension.Describable;
 import com.qlangtech.tis.extension.Descriptor;
+import com.qlangtech.tis.lang.TisException;
 import com.qlangtech.tis.order.center.IParamContext;
 import com.qlangtech.tis.plugin.IPluginStore;
 import org.apache.commons.lang.StringUtils;
@@ -59,6 +60,33 @@ public abstract class IncrStreamFactory implements Describable<IncrStreamFactory
             throw new IllegalStateException("key:" + indexName + " have not set k8s plugin");
         }
         return k8sConfig;
+    }
+
+    /**
+     * 管道是否存有未删除的增量实例，有则抛 TisException
+     * <p>
+     * 语义对齐 CoreAction.doDeleteDatax 删除管道前的前置防护（增量实例状态非 NONE 拒绝删除）：
+     * 管道未配置增量实例（factory 不存在）或者实例尚未创建（hasCreated()==false）则放行，
+     * 否则当 getRCDeployment() 非空即认定增量实例存续，拒绝删除。
+     * <p>
+     * 与 doDeleteDatax 的差异：状态查询本身抛异常时这里直接向上传播（状态未知时删除操作从严拒绝），
+     * doDeleteDatax 是 catch Throwable 视同 NONE 放行。
+     *
+     * @param pipelineName
+     * @see com.qlangtech.tis.coredefine.module.action.CoreAction#getIndexIncrStatus
+     */
+    public static void assertNoActiveInstance(String pipelineName) {
+        IncrStreamFactory factory = getFactory(pipelineName, false);
+        if (factory == null) {
+            return;
+        }
+        TargetResName indexName = new TargetResName(pipelineName);
+        if (!factory.hasCreated(indexName)) {
+            return;
+        }
+        if (factory.getRCDeployment(indexName) != null) {
+            throw TisException.create("管道'" + pipelineName + "'增量实例存在，请先将其删除");
+        }
     }
 
 
