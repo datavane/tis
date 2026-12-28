@@ -23,7 +23,7 @@ import com.alibaba.fastjson.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -222,7 +222,9 @@ public class DataTypeMeta {
     private static final Map<JDBCTypes, DataTypeMeta> typeMetasDic;
 
     static {
-        Map<JDBCTypes, DataTypeMeta> dic = new HashMap<>();
+        // EnumMap 按枚举声明序（ordinal）迭代，colMetas 输出顺序跨 JVM 运行确定；
+        // HashMap 以枚举 identityHashCode 散列，迭代序逐次启动漂移，golden 断言必挂
+        Map<JDBCTypes, DataTypeMeta> dic = new EnumMap<>(JDBCTypes.class);
         for (DataTypeMeta type : typeMetas) {
             dic.put(type._type.getJdbcType(), type);
         }
