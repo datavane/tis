@@ -96,13 +96,6 @@ public abstract class OntologyAction extends Ontology
     public abstract String getName();
 
     /**
-     * 获取 Action 的显示名称
-*
-     * @return display name
-     */
-    public abstract String getDisplayName();
-
-    /**
      * 获取 Action 的描述
      *
      * @return description
