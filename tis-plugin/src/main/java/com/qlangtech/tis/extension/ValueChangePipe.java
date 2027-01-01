@@ -73,11 +73,16 @@ public class ValueChangePipe {
         }).findFirst();
 
         if (first.isPresent()) {
-            final Descriptor desc = ((Describable) first.get()).getDescriptor();
             JSONArray result = new JSONArray();
             value.forEach((v) -> {
                 try {
-                    result.add(new DescribableJSON((Describable) v, desc).getItemJson());
+                    // 每个元素用各自实现类的 descriptor 序列化（单参构造内部走
+                    // instance.getDescriptor()）。同一 MULTI_DESCRIBLE_PLUGIN 字段的候选集
+                    // 可以是异构的（一个抽象元素基类多个实现类，如 ObjTabRowAction 的
+                    // create / update-delete 两实现），若取首元素的 descriptor 套全列表，
+                    // 会拿 A 类的 RootFormProperties 反射读 B 类实例，Field.get 直接抛
+                    // IllegalArgumentException（Can not set ... field ... to ...）。
+                    result.add(new DescribableJSON((Describable) v).getItemJson());
                 } catch (Exception ex) {
                     throw new RuntimeException(ex);
                 }
