@@ -20,6 +20,7 @@ package com.qlangtech.tis.plugin.ontology;
 
 import com.alibaba.citrus.turbine.Context;
 import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
 import com.google.common.collect.Lists;
 import com.qlangtech.tis.TIS;
 import com.qlangtech.tis.plugin.manipulate.ManipulatePluginCacheRegister;
@@ -27,6 +28,7 @@ import com.qlangtech.tis.datax.StoreResourceType;
 import com.qlangtech.tis.extension.Describable;
 import com.qlangtech.tis.extension.Descriptor;
 import com.qlangtech.tis.extension.TISExtension;
+import com.qlangtech.tis.plugin.IHomePageEntryContributor;
 import com.qlangtech.tis.plugin.IPluginStore;
 import com.qlangtech.tis.plugin.IdentityName;
 import com.qlangtech.tis.plugin.KeyedPluginStore;
@@ -41,6 +43,8 @@ import com.qlangtech.tis.util.UploadPluginMeta;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -62,6 +66,8 @@ import static com.qlangtech.tis.plugin.ontology.OntologyObjectType.KEY_OBJECT_TY
 @SuppressWarnings("all")
 public abstract class OntologyDomain implements Describable<OntologyDomain>, IdentityName,
         IPluginStore.BeforePluginSaved {
+
+    private static final Logger logger = LoggerFactory.getLogger(OntologyDomain.class);
 
     public static final String KEY_SHARED_PROPERTIES = "shared-property";
 
@@ -118,6 +124,41 @@ public abstract class OntologyDomain implements Describable<OntologyDomain>, Ide
                 OntologyDomainManipulate.getManipulateStore(ontologyName, false);
         ChatBIService chatBI = null;
         return manipulateStore.getManipulates();
+    }
+
+    /**
+     * 收集全部本体域 manipulate 插件实例贡献的首页入口项（{@link IHomePageEntryContributor}）。
+     *
+     * <p>消费端是 {@code UserAction#doGetUserInfo}：入口项随 get_user_info 的 bizresult
+     * （键 {@code homePageEntries}）一并下发，前端首页不必再为入口列表单独发一次 REST 请求。
+     *
+     * <p>防御语义：单个域的存储损坏、单个实例贡献失败都只 warn 后跳过，整体异常收敛为
+     * 空列表 —— 该方法挂在登录后的首屏引导请求上，绝不能让它把首屏打挂。
+     */
+    public static List<JSONObject> collectHomePageEntries() {
+        List<JSONObject> entries = new ArrayList<>();
+        List<OntologyDomain> domains;
+        try {
+            domains = getDoaminListWithoutStore();
+        } catch (RuntimeException e) {
+            logger.warn("list ontology domains failed, home page entries fallback to empty", e);
+            return entries;
+        }
+        for (OntologyDomain domain : domains) {
+            try {
+                for (OntologyDomainManipulate manipulate : getDomainManiplidateList(domain.name)) {
+                    if (manipulate instanceof IHomePageEntryContributor contributor) {
+                        IHomePageEntryContributor.Entry entry = contributor.toHomePageEntry(domain.name);
+                        if (entry != null) {
+                            entries.add(entry.toJSON());
+                        }
+                    }
+                }
+            } catch (RuntimeException e) {
+                logger.warn("collect home page entries of domain:{} failed, skip it", domain.name, e);
+            }
+        }
+        return entries;
     }
 
 

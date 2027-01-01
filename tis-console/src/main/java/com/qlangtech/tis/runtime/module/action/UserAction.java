@@ -33,6 +33,7 @@ import com.qlangtech.tis.manage.common.Option;
 import com.qlangtech.tis.manage.common.UserUtils;
 import com.qlangtech.tis.manage.common.valve.AjaxValve;
 import com.qlangtech.tis.manage.spring.aop.Func;
+import com.qlangtech.tis.plugin.ontology.OntologyDomain;
 import com.qlangtech.tis.plugin.license.TISLicense;
 import com.qlangtech.tis.plugin.license.TISLicense.HasExpire;
 import junit.framework.Assert;
@@ -65,6 +66,10 @@ public class UserAction extends BasicModule {
     Map<String, Object> sysInfo = createSysInfo(user);
     Optional<String> firstRowPK = this.getApplicationDAO().selectFirstRowPK();
     sysInfo.put("firstPipelinePK", firstRowPK.isPresent());
+    // 首页入口列表项（Workshop Module 等 IHomePageEntryContributor 贡献）随本请求合并下发，
+    // 前端首页不必再为入口列表单独发一次 REST 请求。收集端自身异常收敛为空列表，不会拖垮首屏。
+    // 注意：不能挪进 createSysInfo() —— 那里还有 AuthorityCheckAdvice 这个每请求调用方。
+    sysInfo.put("homePageEntries", OntologyDomain.collectHomePageEntries());
     this.setBizResult(context, sysInfo);
   }
 
