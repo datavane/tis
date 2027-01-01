@@ -28,6 +28,7 @@ import java.util.Optional;
  * @author: 百岁（baisui@qlangtech.com）
  * @create: 2024-09-01 12:07
  **/
+@SuppressWarnings("all")
 public class ManipulateItemsProcessor {
     // private final IPluginItemsProcessor itemsProcessor;
     private final Optional<DataXName> originIdentityId;

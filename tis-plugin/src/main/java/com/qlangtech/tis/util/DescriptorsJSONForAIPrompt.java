@@ -457,6 +457,14 @@ public class DescriptorsJSONForAIPrompt<T extends Describable<T>> extends Descri
                         return;
                     }
 
+                    // advance 字段默认折叠进「高级」分组——AI 生成产物若声明了它，运行期表单
+                    // （e2e runner 等不展开高级分组的消费方）找不到可见控件填写。在 schema 描述里
+                    // 显式标注，让 LLM 省略该字段走默认值（原型案例：DataXKafkaWriter.clientId
+                    // advance=true，声明后 e2e run 在 step5 卡 15s 超时 0/3）。
+                    if (attrVal.propertyType.advance()) {
+                        addedProperty.addDescription("(高级字段:默认折叠在「高级」分组,勿声明,用平台默认值)");
+                    }
+
                     if (dft != null) {
                         addedProperty.setDefault(dft);
                     }

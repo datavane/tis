@@ -18,7 +18,7 @@
 
 package com.qlangtech.tis.plugin.timezone;
 
-import com.qlangtech.tis.extension.Descriptor;
+import com.qlangtech.tis.extension.DescriptorUseableShortComment;
 import com.qlangtech.tis.extension.TISExtension;
 import com.qlangtech.tis.plugin.annotation.FormField;
 import com.qlangtech.tis.plugin.annotation.FormFieldType;
@@ -41,7 +41,7 @@ public class DefaultTISTimeZone extends TISTimeZone {
     }
 
     @TISExtension
-    public static class Desc extends Descriptor<TISTimeZone> {
+    public static class Desc extends TISTimeZone.BaseDescriptor implements DescriptorUseableShortComment {
         public Desc() {
             super();
         }
@@ -49,6 +49,11 @@ public class DefaultTISTimeZone extends TISTimeZone {
         @Override
         public String getDisplayName() {
             return SWITCH_DEFAULT;
+        }
+
+        @Override
+        public String shortComment() {
+            return "从预置时区下拉列表中选择时区";
         }
     }
 }

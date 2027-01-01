@@ -55,6 +55,8 @@ import org.apache.commons.beanutils.Converter;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
 import org.jvnet.tiger_types.Types;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -84,6 +86,8 @@ import static com.qlangtech.tis.manage.common.Option.KEY_VALUE;
  */
 @SuppressWarnings("all")
 public class PropertyType implements IPropertyType {
+    private static final Logger LOG = LoggerFactory.getLogger(PropertyType.class);
+
     private static final ConvertUtilsBean convertUtils = new ConvertUtilsBean();
 
     static {
@@ -286,6 +290,22 @@ public class PropertyType implements IPropertyType {
                 "extraProps can not be null, for property:"
                         + this.f.getName() + ",owner:" + this.ownerClazz.getName()).get(Descriptor.KEY_ENUM_PROP);
         if (enumPp == null) {
+            // 兜底：json 中的方法枚举引用（enum: "Xxx.yyy()"）依赖 Groovy 求值，而求值入口被
+            // isInConsoleModule 门拦住的进程（如 AI schema 采集等非 console classpath 进程）
+            // 会静默拿到 null——此前opts 直接为空，消费方（LLM prompt）失去候选约束，AI 只能按
+            // 字段语义猜值（原型案例：AutoGenerateBigIntIDUDF.valType 被猜成 "BIGINT"，
+            // 运行期下拉候选无该值超时，烧掉一次完整 E2E run）。
+            // 字段类型本身是 Java 枚举时反射常量生成候选，套用 @EnumFormFieldType 谓词
+            // （与 getEnumFieldMode 的注解解析同款）；WARN 留痕提示 json 中的方法引用未生效。
+            if (this.fieldClazz.isEnum()) {
+                EnumFormFieldType enumFieldAnnot = (EnumFormFieldType) this.fieldClazz.getAnnotation(EnumFormFieldType.class);
+                Predicate<Enum<?>> predicate = (enumFieldAnnot != null)
+                        ? enumFieldAnnot.enumItemPredicate().filter : (e) -> true;
+                LOG.warn("field:" + this.f.getName() + " of owner:" + this.ownerClazz.getName()
+                        + " enum prop is null (groovy method ref not evaluated in non-console process?)"
+                        + " -> fallback to reflective enum constants of " + this.fieldClazz.getName());
+                return OptionWithEndType.createEnumOptions(this.fieldClazz, predicate);
+            }
             if (validateNull) {
                 throw new IllegalStateException("field:" + this.f.getName() + " enum property can not be empty");
             } else {

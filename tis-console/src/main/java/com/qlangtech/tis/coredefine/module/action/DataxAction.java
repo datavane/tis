@@ -151,35 +151,7 @@ public class DataxAction extends BasicModule {
   private static final Logger logger = LoggerFactory.getLogger(DataxAction.class);
   private static final String PARAM_KEY_DATAX_NAME = StoreResourceType.DATAX_NAME;
 
-  //  @Func(value = PermissionConstant.DATAX_MANAGE)
-  //  public void doDeletePowerJobWorkflow(Context context) throws Exception {
-  //    Long pjWorkflowId = this.getLong("id");
-  //    Optional<IDataXPowerJobSubmit> powerJobSubmit = DataXJobSubmit.getPowerJobSubmit();
-  //    IDataXPowerJobSubmit jobSubmit = powerJobSubmit.orElseThrow(() -> new IllegalStateException("dataXJobSubmit
-  //    must "
-  //      + "be present"));
-  //    jobSubmit.deleteWorkflow(this, context, pjWorkflowId);
-  //  }
 
-  //  @Func(value = PermissionConstant.DATAX_MANAGE)
-  //  public void doGetAllPowerjobWorkflowRecord(Context context) throws Exception {
-  //
-  //    // Optional<DataXJobSubmit> dataXJobSubmit = DataXJobSubmit.getDataXJobSubmit(false, DataXJobSubmit
-  //    // .getDataXTriggerType());
-  //
-  //    Optional<IDataXPowerJobSubmit> powerJobSubmit = DataXJobSubmit.getPowerJobSubmit();
-  //
-  //    IDataXPowerJobSubmit jobSubmit = powerJobSubmit.orElseThrow(() -> new IllegalStateException("dataXJobSubmit
-  //    must "
-  //      + "be present"));
-  //    Map<String, Object> criteria = Maps.newHashMap();
-  //
-  //    Pager pager = createPager();
-  //    Pair<Integer, List<Object>> workflows = jobSubmit.fetchAllInstance(criteria, pager.getCurPage(),
-  //      pager.getRowsPerPage());
-  //    pager.setTotalCount(workflows.getKey());
-  //    this.setBizResult(context, new com.koubei.web.tag.pager.PaginationResult(pager, workflows.getRight()));
-  //  }
 
   @Func(value = PermissionConstant.DATAX_MANAGE)
   public void doGetCompletedTasks(Context context) throws Exception {
@@ -211,9 +183,6 @@ public class DataxAction extends BasicModule {
   @Func(value = PermissionConstant.DATAX_MANAGE)
   public void doTriggerFullbuildTask(Context context) throws Exception {
 
-    // 在powerjob 系统中 定时任务触发，已经生成wfInstanceId
-    //    Optional<Long> powerJobWorkflowInstanceId =
-    //      Optional.ofNullable(this.getLong(DataxUtils.POWERJOB_WORKFLOW_INSTANCE_ID, null));
 
     DataXJobSubmit.InstanceType triggerType =
       Optional.ofNullable(this.getString(InstanceType.KEY_TYPE)).map(InstanceType::parse).orElseGet(DataXJobSubmit::getDataXTriggerType);
@@ -225,7 +194,6 @@ public class DataxAction extends BasicModule {
       return;
     }
 
-
     IDataxProcessor dataXProcessor = DataxProcessor.load(null, dataX.getType(), dataX.getPipelineName());
 
     if (!dataXProcessor.isSupportBatch(null)) {
@@ -233,30 +201,12 @@ public class DataxAction extends BasicModule {
       return;
     }
 
-    //    WorkFlowBuildHistory latestWorkflowHistory =
-    //      this.getDaoContext().getLatestSuccessWorkflowHistory(SynResTarget.pipeline(dataXProcessor.identityValue()));
-
     Optional<JobTrigger> partialTrigger = JobTrigger.getPartialTriggerFromContext(context);
     DataXCfgGenerator.GenerateCfgs cfgFileNames = dataXProcessor.getDataxCfgFileNames(null, partialTrigger);
     if (!triggerType.validate(this, context, cfgFileNames.getDataXCfgFiles())) {
       return;
     }
 
-    //    Optional<DataXJobSubmit> dataXJobSubmit = DataXJobSubmit.getDataXJobSubmit(false, triggerType);
-    //    if (dataXJobSubmit.isEmpty()) {
-    //      this.setBizResult(context, Collections.singletonMap("installLocal", true));
-    //      this.addErrorMessage(context, "还没有安装本地触发类型的执行器:" + triggerType + ",请先安装");
-    //      return;
-    //    }
-    //DataXJobSubmit jobSubmit = dataXJobSubmit.get();
-    // logger.info("jobSubmit " + jobSubmit.getType() + " the submit instance type of :" + jobSubmit.getClass()
-    // .getName());
-    //    List<HttpUtils.PostParam> params = Lists.newArrayList();
-    //    params.add(new HttpUtils.PostParam(TriggerBuildResult.KEY_APPNAME, this.getCollectionName()));
-    //    params.add(new HttpUtils.PostParam(IParamContext.COMPONENT_START, FullbuildPhase.FullDump.getName()));
-    //    params.add(new HttpUtils.PostParam(IParamContext.COMPONENT_END, FullbuildPhase.JOIN.getName()));
-
-    // this.setBizResult(context, TriggerBuildResult.triggerBuild(this, context, params));
     this.setBizResult(context, PipelineBatchExecutor.triggerJob(this, context, this.getCollectionName()));
   }
 

@@ -20,7 +20,7 @@ package com.qlangtech.tis.plugin.timezone;
 
 import com.alibaba.citrus.turbine.Context;
 import com.qlangtech.tis.extension.AIPromptEnhance;
-import com.qlangtech.tis.extension.Descriptor;
+import com.qlangtech.tis.extension.DescriptorUseableShortComment;
 import com.qlangtech.tis.extension.TISExtension;
 import com.qlangtech.tis.plugin.annotation.FormField;
 import com.qlangtech.tis.plugin.annotation.FormFieldType;
@@ -48,7 +48,7 @@ public class CustomizeTISTimeZone extends TISTimeZone {
     }
 
     @TISExtension
-    public static class Desc extends Descriptor<TISTimeZone> {
+    public static class Desc extends TISTimeZone.BaseDescriptor implements DescriptorUseableShortComment {
         public Desc() {
             super();
         }
@@ -68,6 +68,11 @@ public class CustomizeTISTimeZone extends TISTimeZone {
         @Override
         public String getDisplayName() {
             return "customize";
+        }
+
+        @Override
+        public String shortComment() {
+            return "手动输入时区，需符合 java.time.ZoneId.of() 的解析规范";
         }
     }
 }

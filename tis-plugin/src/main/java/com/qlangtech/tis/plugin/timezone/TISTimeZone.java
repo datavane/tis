@@ -19,6 +19,8 @@
 package com.qlangtech.tis.plugin.timezone;
 
 import com.qlangtech.tis.extension.Describable;
+import com.qlangtech.tis.extension.Descriptor;
+import com.qlangtech.tis.extension.DescriptorUseableShortComment;
 import com.qlangtech.tis.manage.common.Option;
 
 import java.io.Serializable;
@@ -61,5 +63,17 @@ public abstract class TISTimeZone implements Describable<TISTimeZone>, Serializa
 
     public static List<Option> availableZoneIds() {
         return opts;
+    }
+
+    /**
+     * 时区插件 descriptor 基类
+     * <p>
+     * 声明实现 {@link DescriptorUseableShortComment}，但保持抽象、不提供
+     * {@code shortComment()} 缺省实现，由各子类中的 descriptor 继承本基类并各自实现。
+     */
+    public abstract static class BaseDescriptor extends Descriptor<TISTimeZone> implements DescriptorUseableShortComment {
+        public BaseDescriptor() {
+            super();
+        }
     }
 }

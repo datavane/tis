@@ -63,7 +63,7 @@ import java.util.stream.Collectors;
 public class ZhipuLLMProvider extends LLMProvider {
     private static final Logger logger = LoggerFactory.getLogger(ZhipuLLMProvider.class);
 
-    public static final String DEFAULT_MODEL = "glm-5.2";
+    public static final String DEFAULT_MODEL = "glm-5.4";
     public static final String DEFAULT_BASE_URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
 
     @FormField(identity = true, type = FormFieldType.INPUTTEXT, ordinal = 0, validate = {Validator.require,
@@ -233,231 +233,6 @@ public class ZhipuLLMProvider extends LLMProvider {
     }
 
 
-//    public LLMResponse chat(IAgentContext context, UserPrompt prompt, List<String> systemPrompt, boolean logSummary,
-//                            ITISJsonSchema jsonOutput, LLMOptionParams params) {
-//        ExecuteLog executeLog = ExecuteLog.create(this.printLog, prompt, context, logger);
-//        try {
-//            List<HttpUtils.PostParam> postParams = new ArrayList<>();
-//            postParams.add(new HttpUtils.PostParam("model", getModel()));
-//
-//            // 设置消息列表
-//            JSONArray messages = new JSONArray();
-//            if (CollectionUtils.isNotEmpty(systemPrompt)) {
-//                for (String sysP : systemPrompt) {
-//                    JSONObject systemMessage = new JSONObject();
-//                    systemMessage.put("role", "system");
-//                    systemMessage.put("content", sysP);
-//                    messages.add(systemMessage);
-//                }
-//            }
-//
-//            JSONObject userMessage = new JSONObject();
-//            userMessage.put("role", "user");
-//            userMessage.put("content", prompt.getPrompt());
-//            messages.add(userMessage);
-//            postParams.add(new HttpUtils.PostParam("messages", messages));
-//
-//            // 设置采样参数
-//            Objects.requireNonNull(this.sampling, "sampling can not be null").setHttpParams(postParams);
-//
-//            // 设置思考模式
-//            if (this.thinking != null && this.thinking) {
-//                JSONObject thinkingConfig = new JSONObject();
-//                thinkingConfig.put("type", "enabled");
-//                postParams.add(new HttpUtils.PostParam("thinking", thinkingConfig));
-//            }
-//            // 设置do_sample为true以启用采样
-//            postParams.add(new HttpUtils.PostParam("do_sample", true));
-//            // 设置最大token数
-//            postParams.add(new HttpUtils.PostParam("max_tokens", getMaxTokens()));
-//
-//
-//            // 如果需要JSON输出
-//            if (jsonOutput.isContainSchema()) {
-//                JSONObject responseFormat = new JSONObject();
-//                responseFormat.put("type", "json_object");
-//                postParams.add(new HttpUtils.PostParam("response_format", responseFormat));
-//            }
-//
-//            final boolean streamOutput = params.getStreamOutput() != null ?
-//                    params.getStreamOutput() : stream;
-//            postParams.add(new HttpUtils.PostParam("stream", streamOutput));
-//
-//            executeLog.setPostParams(postParams);
-//
-//            return HttpUtils.post(new URL(getApiUrl()), postParams, new PostFormStreamProcess<LLMResponse>(
-//                    Lists.newArrayList((new ConfigFileContext.Header("Authorization", "Bearer " + getApiKey())),
-//                            (new ConfigFileContext.Header("Content-Type", "application/json")))) {
-//                @Override
-//                public ContentType getContentType() {
-//                    return ContentType.JSON;
-//                }
-//
-//                @Override
-//                public int getMaxRetry() {
-//                    return Objects.requireNonNull(maxRetry, "maxRetry can not be null");
-//                }
-//
-//                @Override
-//                public Duration getSocketReadTimeout() {
-//                    return readTimeout;
-//                }
-//
-//                @Override
-//                public void error(int status, InputStream errstream, IOException e) {
-//                    if (errstream != null) {
-//                        try {
-//                            String errContent = IOUtils.toString(errstream, TisUTF8.get());
-//                            JSONObject errBody = null;
-//                            try {
-//                                errBody = JSONObject.parseObject(errContent);
-//                                executeLog.setError(errBody);
-//                            } catch (Exception ex) {
-//                                throw TisException.create("API Error: " + errContent);
-//                            }
-//
-//                            // 智谱AI的错误格式
-//                            if (errBody.containsKey("error")) {
-//                                JSONObject errDetail = errBody.getJSONObject("error");
-//                                String errMessage = errDetail.getString("message");
-//                                String errCode = errDetail.getString("code");
-//                                if (StringUtils.isNotEmpty(errMessage)) {
-//                                    throw TisException.create(String.format("Zhipu API Error [%s]: %s", errCode,
-//                                            errMessage));
-//                                }
-//                            } else if (errBody.containsKey("message")) {
-//                                String errMessage = errBody.getString("message");
-//                                throw TisException.create("Zhipu API Error: " + errMessage);
-//                            }
-//                        } catch (IOException ex) {
-//                            throw new RuntimeException(e);
-//                        }
-//                    } else {
-//                        throw new RuntimeException(e);
-//                    }
-//                }
-//
-//                @Override
-//                public LLMResponse p(int status, InputStream stream, Map headerFields) throws IOException {
-//                    LLMResponse response = new LLMResponse(executeLog);
-//
-//                    if (streamOutput) {
-//                        return processStreamResponseWithDeepSeekStyle(stream, response, params);
-//                    }
-//
-//                    String responseStr = IOUtils.toString(stream, TisUTF8.get());
-//
-//                    JSONObject responseJson = JSON.parseObject(responseStr);
-//                    JSONObject error = null;
-//                    if ((error = responseJson.getJSONObject("error")) != null) {
-//                        response.setSuccess(false);
-//                        response.setErrorMessage(error.entrySet().stream()
-//                                .map((entry) -> entry.getKey() + ":" + entry.getValue()).collect(Collectors.joining(
-//                                        ",")));
-//                        return response;
-//                    }
-//                    executeLog.setResponse(responseJson);
-//
-//                    // 处理智谱AI的响应格式
-//                    if (responseJson.containsKey("choices")) {
-//                        JSONArray choices = responseJson.getJSONArray("choices");
-//                        if (!choices.isEmpty()) {
-//                            JSONObject choice = choices.getJSONObject(0);
-//                            JSONObject message = choice.getJSONObject("message");
-//                            response.setContent(message.getString("content"));
-//                            response.setSuccess(true);
-//
-//                            // 获取finish_reason
-//                            String finishReason = choice.getString("finish_reason");
-//                            if ("length".equals(finishReason)) {
-//                                logger.warn("Response was truncated due to max_tokens limit");
-//                            }
-//                        }
-//                    }
-//
-//                    // 处理token使用统计
-//                    if (responseJson.containsKey("usage")) {
-//                        JSONObject usage = responseJson.getJSONObject("usage");
-//                        response.setPromptTokens(usage.getLongValue("prompt_tokens"));
-//                        response.setCompletionTokens(usage.getLongValue("completion_tokens"));
-//                        context.updateTokenUsage(usage.getLongValue("total_tokens"));
-//                    }
-//
-//                    response.setModel(responseJson.getString("model"));
-//                    return response;
-//                }
-//            });
-//        } catch (MalformedURLException e) {
-//            throw new RuntimeException("Invalid URL: " + getApiUrl(), e);
-//        } finally {
-//            if (logSummary) {
-//                executeLog.summary();
-//            }
-//        }
-//    }
-
-//    @Override
-//    public LLMResponse chatJson(IAgentContext context, UserPrompt prompt, List<String> systemPrompt,
-//                                ITISJsonSchema jsonSchema, LLMOptionParams params) {
-//        // 增强prompt，要求返回JSON格式
-//        StringBuilder enhancedPrompt = new StringBuilder(prompt.getPrompt());
-//        if (jsonSchema.isContainSchema()) {
-//            enhancedPrompt.append("\n\n重要：请确保返回的是有效的JSON格式，不要包含markdown标记或其他文本。");
-//            enhancedPrompt.append("\n请务必严格按照以下 JSON Schema 格式输出，不要输出任何其他内容或格式。");
-//
-//            jsonSchema.appendFieldDescToPrompt(enhancedPrompt);
-//
-//            enhancedPrompt.append("\n\n**注意**：分析用户输入内容必须遵守如下纪律：");
-//            enhancedPrompt.append("\n**默认值处理**：");
-//            enhancedPrompt.append("\n   - 对于填充的字段内容，有以下要求：");
-//            enhancedPrompt.append("\n     a) 如果用户提供了对应信息 → 按 schema 要求处理（如替换非法字符以符合 `" + SCHEMA_VALUE_PATTERN + "`）；");
-//            enhancedPrompt.append("\n     b) 如果用户**未提供**，但相应属性中定义了 `" + SCHEMA_VALUE_DEFAULT + "`属性 → **必须使用该 " + SCHEMA_VALUE_DEFAULT + " 值**`");
-//            enhancedPrompt.append("\n     c) 如果用户未提供，且 相应属性 中**无 " + SCHEMA_VALUE_DEFAULT + "** → 填入空字符串 `\"\"`。");
-//        }
-//
-//        LLMResponse response = chat(context, prompt.setNewPrompt(enhancedPrompt.toString()), systemPrompt, false,
-//                jsonSchema, params);
-//
-//        try {
-//            if (response.isSuccess() && response.getContent() != null) {
-//                String content = response.getContent();
-//
-//                // 移除可能的markdown代码块标记
-//                content = content.replaceAll("```json\\s*", "").replaceAll("```\\s*$", "");
-//                content = content.trim();
-//
-//                // 找到JSON的开始和结束位置
-//                int start = content.indexOf("{");
-//                int end = content.lastIndexOf("}") + 1;
-//
-//                if (start >= 0 && end > start) {
-//                    String jsonStr = content.substring(start, end);
-//                    try {
-//                        JSONObject jsonContent = JSON.parseObject(jsonStr);
-//                        response.setJsonContent(jsonContent);
-//                        response.executeLog.setResponse(jsonContent);
-//                    } catch (Exception e) {
-//                        logger.error("Failed to parse JSON response: " + jsonStr, e);
-//                        response.setSuccess(false);
-//                    }
-//                } else {
-//                    // 如果整个内容就是JSON，尝试直接解析
-//                    try {
-//                        JSONObject jsonContent = JSON.parseObject(content);
-//                        response.setJsonContent(jsonContent);
-//                        response.executeLog.setResponse(jsonContent);
-//                    } catch (Exception e) {
-//                        logger.error("Failed to parse JSON response: " + content, e);
-//                        response.setSuccess(false);
-//                    }
-//                }
-//            }
-//        } finally {
-//            response.executeLog.summary();
-//        }
-//
-//        return response;
-//    }
 
     @Override
     protected Logger getLogger() {
@@ -512,6 +287,7 @@ public class ZhipuLLMProvider extends LLMProvider {
     public static final class DftDescriptor extends BasicParamsConfigDescriptor implements IEndTypeGetter {
         public DftDescriptor() {
             super(KEY_DISPLAY_NAME);
+            this.fieldExtraDescs.getProp("model").getProps().put(KEY_ENUM_EXTERNAL_PROPERTY_ALLOW_CUSTOMIZE_INPUT,true);
         }
 
         @Override
@@ -545,7 +321,7 @@ public class ZhipuLLMProvider extends LLMProvider {
                                          String value) {
             int tokens = Integer.parseInt(value);
             int min = 1;
-            int max = 131072; // GLM-5.2系列最大支持128K输出长度
+            int max = 131072; // GLM-5.4系列最大支持128K输出长度
             if (tokens < min || tokens > max) {
                 msgHandler.addFieldError(context, fieldName, "必须在：" + min + "至" + max + "之间");
                 return false;
